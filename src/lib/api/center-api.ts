@@ -1,4 +1,17 @@
-const API_BASE = process.env.NEXT_PUBLIC_CENTRE_API_URL || "http://localhost:3003";
+const getBaseUrl = (): string => {
+  if (process.env.NEXT_PUBLIC_CENTRE_API_URL) {
+    return process.env.NEXT_PUBLIC_CENTRE_API_URL;
+  }
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host.includes("onixe.app")) {
+      return "https://api-center.onixe.app";
+    }
+  }
+  return "https://api-center.onixe.app";
+};
+
+const API_BASE = getBaseUrl();
 
 export type ApiRecord = Record<string, unknown>;
 

@@ -1,4 +1,16 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_CENTRE_URL || "http://localhost:3003";
+const getBaseUrl = (): string => {
+  if (process.env.NEXT_PUBLIC_API_CENTRE_URL) {
+    return process.env.NEXT_PUBLIC_API_CENTRE_URL;
+  }
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host.includes("onixe.app")) {
+      return "https://api-center.onixe.app";
+    }
+  }
+  return "https://api-center.onixe.app";
+};
+
 const DEFAULT_TENANT_ID = process.env.NEXT_PUBLIC_DEFAULT_TENANT_ID || "tenant_inphb";
 
 export interface ApiResponse<T> {
@@ -22,7 +34,8 @@ export async function apiClient<T>(
   options: RequestInit = {},
   tenantId: string = DEFAULT_TENANT_ID,
 ): Promise<ApiResponse<T>> {
-  const url = `${API_BASE_URL}/${endpoint.replace(/^\//, "")}`;
+  const baseUrl = getBaseUrl();
+  const url = `${baseUrl}/${endpoint.replace(/^\//, "")}`;
 
   const headers = new Headers(options.headers || {});
   if (!headers.has("Content-Type")) {
