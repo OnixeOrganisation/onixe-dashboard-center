@@ -58,3 +58,50 @@ export async function verifyLoginOtpApi(payload: VerifyLoginOtpPayload): Promise
   });
   return (res as any).data || (res as unknown as VerifyLoginOtpData);
 }
+
+export interface SendRegisterOtpPayload {
+  email: string;
+  institutionName?: string;
+  lang?: "fr" | "en";
+}
+
+export interface SendRegisterOtpData {
+  statusCode?: number;
+  success: boolean;
+  message: string;
+  email: string;
+  cooldownSeconds?: number;
+}
+
+export interface VerifyRegisterOtpPayload {
+  email: string;
+  code: string;
+  lang?: "fr" | "en";
+}
+
+export interface VerifyRegisterOtpData {
+  statusCode?: number;
+  success: boolean;
+  message: string;
+  tenantSlug: string;
+  tenantId: string;
+  token: string;
+  user: AuthenticatedUser;
+  redirectUrl?: string;
+}
+
+export async function sendRegisterOtpApi(payload: SendRegisterOtpPayload): Promise<SendRegisterOtpData> {
+  const res = await apiClient<SendRegisterOtpData>("auth/register-otp", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return (res as any).data || (res as unknown as SendRegisterOtpData);
+}
+
+export async function verifyRegisterOtpApi(payload: VerifyRegisterOtpPayload): Promise<VerifyRegisterOtpData> {
+  const res = await apiClient<VerifyRegisterOtpData>("auth/verify-otp", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return (res as any).data || (res as unknown as VerifyRegisterOtpData);
+}

@@ -53,7 +53,7 @@ export function LoginForm() {
     if (e) e.preventDefault();
 
     const trimmedEmail = email.trim().toLowerCase();
-    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+    if (!trimmedEmail?.includes("@")) {
       toast.error("Adresse e-mail invalide", {
         description: "Veuillez saisir une adresse e-mail institutionnelle valide.",
       });
@@ -73,8 +73,8 @@ export function LoginForm() {
         localStorage.removeItem("onixe_remembered_email");
       }
 
-      setUserProfile(res.user || null);
-      setCooldown(res.cooldownSeconds || 60);
+      setUserProfile(res.user ?? null);
+      setCooldown(res.cooldownSeconds ?? 60);
       setStep("otp");
       setOtpCode("");
 
@@ -100,7 +100,7 @@ export function LoginForm() {
         email: email.trim().toLowerCase(),
         lang: "fr",
       });
-      setCooldown(res.cooldownSeconds || 60);
+      setCooldown(res.cooldownSeconds ?? 60);
       toast.success("Nouveau code envoyé", {
         description: `Un nouveau code à 6 chiffres a été envoyé à ${email}.`,
       });
@@ -115,7 +115,7 @@ export function LoginForm() {
   };
 
   const handleVerifyOtp = async (codeToVerify?: string) => {
-    const finalCode = (codeToVerify || otpCode).trim();
+    const finalCode = (codeToVerify ?? otpCode).trim();
     if (finalCode.length !== 6) {
       toast.error("Code incomplet", {
         description: "Veuillez saisir les 6 chiffres reçus par e-mail.",
@@ -134,6 +134,8 @@ export function LoginForm() {
       try {
         localStorage.setItem("onixe_auth_token", res.token);
         localStorage.setItem("onixe_auth_user", JSON.stringify(res.user));
+        localStorage.setItem("onixe_tenant_id", res.user.tenantId);
+        localStorage.removeItem("onixe_active_campus_id");
       } catch {
         // Continue even if storage fails
       }
@@ -170,7 +172,7 @@ export function LoginForm() {
               <span className="font-semibold text-foreground text-sm">{userProfile.name}</span>
               <span className="text-muted-foreground text-xs">{userProfile.role || "Centre & Académie"}</span>
             </div>
-            <div className="ml-auto flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+            <div className="ml-auto flex items-center gap-1 font-medium text-[11px] text-emerald-600 dark:text-emerald-400">
               <ShieldCheck className="size-3.5" />
               <span>Vérifié</span>
             </div>

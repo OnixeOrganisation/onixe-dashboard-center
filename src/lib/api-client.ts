@@ -11,7 +11,13 @@ const getBaseUrl = (): string => {
   return "https://api-center.onixe.app";
 };
 
-const DEFAULT_TENANT_ID = process.env.NEXT_PUBLIC_DEFAULT_TENANT_ID || "tenant_inphb";
+const getActiveTenantId = (): string => {
+  if (typeof window !== "undefined") {
+    const stored = localStorage.getItem("onixe_tenant_id");
+    if (stored) return stored;
+  }
+  return process.env.NEXT_PUBLIC_DEFAULT_TENANT_ID || "tenant_inphb";
+};
 
 export interface ApiResponse<T> {
   statusCode: number;
@@ -32,17 +38,18 @@ export class ApiError extends Error {
 export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {},
-  tenantId: string = DEFAULT_TENANT_ID,
+  tenantId?: string,
 ): Promise<ApiResponse<T>> {
   const baseUrl = getBaseUrl();
   const url = `${baseUrl}/${endpoint.replace(/^\//, "")}`;
+  const resolvedTenantId = tenantId ?? getActiveTenantId();
 
   const headers = new Headers(options.headers || {});
   if (!headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   if (!headers.has("X-Tenant-ID")) {
-    headers.set("X-Tenant-ID", tenantId);
+    headers.set("X-Tenant-ID", resolvedTenantId);
   }
 
   const response = await fetch(url, {

@@ -1,5 +1,7 @@
 "use client";
 
+import * as React from "react";
+
 import Image from "next/image";
 import Link from "next/link";
 
@@ -19,11 +21,34 @@ import { rootUser } from "@/data/users";
 import { sidebarItems } from "@/navigation/sidebar/sidebar-items";
 import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 
+import { CampusSwitcher } from "./campus-switcher";
 import { NavMain } from "./nav-main";
 import { NavUser } from "./nav-user";
 // import { SupportCard } from "./support-card";
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+  const [authUser, setAuthUser] = React.useState(rootUser);
+
+  React.useEffect(() => {
+    try {
+      const raw = localStorage.getItem("onixe_auth_user");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.email) {
+          setAuthUser({
+            id: parsed.id || "usr_current",
+            name: parsed.name || "Administrateur",
+            username: parsed.name || "admin",
+            email: parsed.email,
+            avatar: parsed.avatar || "",
+            role: parsed.role || "TENANT_ADMIN",
+          });
+        }
+      }
+    } catch {
+      // Fallback to rootUser
+    }
+  }, []);
   const { sidebarVariant, sidebarCollapsible, isSynced } = usePreferencesStore(
     useShallow((s) => ({
       sidebarVariant: s.values.sidebar_variant,
@@ -55,13 +80,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <CampusSwitcher />
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={sidebarItems} />
       </SidebarContent>
       <SidebarFooter>
         {/* <SupportCard /> */}
-        <NavUser user={rootUser} />
+        <NavUser user={authUser} />
       </SidebarFooter>
     </Sidebar>
   );

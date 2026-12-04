@@ -19,21 +19,19 @@ import { useShallow } from "zustand/react/shallow";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CampusesApi } from "@/lib/api/center-api";
 import { useTranslation } from "@/lib/i18n/i18n-context";
 import { THEME_PRESET_OPTIONS, type ThemeMode, type ThemePreset } from "@/lib/preferences/theme";
 import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 
-const ONBOARDING_STORAGE_KEY = "onixe_center_onboarded_v1";
+const getOnboardingKey = () => {
+  if (typeof window === "undefined") return "onixe_center_onboarded_v1";
+  const tenantId = localStorage.getItem("onixe_tenant_id") || "default";
+  return `onixe_center_onboarded_v1_${tenantId}`;
+};
 const CENTER_NAME_STORAGE_KEY = "onixe_center_custom_name";
 
 export function OnboardingDialog() {
@@ -54,7 +52,22 @@ export function OnboardingDialog() {
   React.useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const hasOnboarded = localStorage.getItem(ONBOARDING_STORAGE_KEY);
+    const storedCenter = localStorage.getItem("onixe_center_name_v1");
+    if (storedCenter) {
+      setCenterName(storedCenter);
+    } else {
+      try {
+        const rawUser = localStorage.getItem("onixe_auth_user");
+        if (rawUser) {
+          const parsed = JSON.parse(rawUser);
+          if (parsed?.institutionName) setCenterName(parsed.institutionName);
+        }
+      } catch {
+        // Ignore parse error
+      }
+    }
+
+    const hasOnboarded = localStorage.getItem(getOnboardingKey());
     if (!hasOnboarded) {
       // Delay opening slightly to avoid hydration flash
       const timer = setTimeout(() => {
@@ -76,12 +89,26 @@ export function OnboardingDialog() {
     setPreference("theme_preset", preset);
   };
 
-  const handleCompleteOnboarding = () => {
+  const handleCompleteOnboarding = async () => {
     if (typeof window !== "undefined") {
-      localStorage.setItem(ONBOARDING_STORAGE_KEY, "true");
+      localStorage.setItem(getOnboardingKey(), "true");
       if (centerName.trim()) {
         localStorage.setItem(CENTER_NAME_STORAGE_KEY, centerName.trim());
+        localStorage.setItem("onixe_center_name_v1", centerName.trim());
       }
+    }
+
+    try {
+      const existingCampuses = await CampusesApi.list();
+      if (existingCampuses.length === 0 && centerName.trim()) {
+        await CampusesApi.create({
+          name: `${centerName.trim()} - Campus Principal`,
+          location: "Campus Principal",
+        });
+        window.dispatchEvent(new Event("onixe:campus-changed"));
+      }
+    } catch {
+      // Non-blocking if offline
     }
 
     setIsOpen(false);
@@ -92,41 +119,41 @@ export function OnboardingDialog() {
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogContent className="max-w-4xl gap-0 p-0 overflow-hidden border-border/80 shadow-2xl">
+      <DialogContent className="w-[95vw] gap-0 overflow-hidden border-border/80 p-0 shadow-2xl sm:max-w-4xl">
         {/* Top Header Banner */}
-        <div className="relative bg-muted/40 p-6 border-b">
-          <div className="flex items-center justify-between mb-3">
+        <div className="relative border-b bg-muted/40 p-6">
+          <div className="mb-3 flex items-center justify-between">
             <Badge
               variant="outline"
-              className="border-primary/30 bg-primary/10 text-primary gap-1.5 px-3 py-1 font-medium"
+              className="gap-1.5 border-primary/30 bg-primary/10 px-3 py-1 font-medium text-primary"
             >
               <span>{t("onboarding.badge", "Configuration Initiale")}</span>
             </Badge>
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+            <div className="flex items-center gap-1.5 font-medium text-muted-foreground text-xs">
               <span
-                className={`px-2 py-0.5 rounded-full ${step === 1 ? "bg-primary text-primary-foreground font-semibold" : "bg-muted"}`}
+                className={`rounded-full px-2 py-0.5 ${step === 1 ? "bg-primary font-semibold text-primary-foreground" : "bg-muted"}`}
               >
                 1
               </span>
               <span className="text-muted-foreground/40">/</span>
               <span
-                className={`px-2 py-0.5 rounded-full ${step === 2 ? "bg-primary text-primary-foreground font-semibold" : "bg-muted"}`}
+                className={`rounded-full px-2 py-0.5 ${step === 2 ? "bg-primary font-semibold text-primary-foreground" : "bg-muted"}`}
               >
                 2
               </span>
               <span className="text-muted-foreground/40">/</span>
               <span
-                className={`px-2 py-0.5 rounded-full ${step === 3 ? "bg-primary text-primary-foreground font-semibold" : "bg-muted"}`}
+                className={`rounded-full px-2 py-0.5 ${step === 3 ? "bg-primary font-semibold text-primary-foreground" : "bg-muted"}`}
               >
                 3
               </span>
             </div>
           </div>
 
-          <DialogTitle className="text-xl font-bold tracking-tight">
+          <DialogTitle className="font-bold text-xl tracking-tight">
             {t("onboarding.title", "Bienvenue sur Onixe Center")}
           </DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground mt-1">
+          <DialogDescription className="mt-1 text-muted-foreground text-xs">
             {t(
               "onboarding.subtitle",
               "Configurez les paramètres fondamentaux de votre espace de formation pour démarrer.",
@@ -135,7 +162,7 @@ export function OnboardingDialog() {
         </div>
 
         {/* Step Content */}
-        <div className="p-6 space-y-6">
+        <div className="space-y-6 p-6">
           {/* STEP 1: LANGUAGE SELECTION */}
           {step === 1 && (
             <div className="space-y-4">
@@ -154,18 +181,18 @@ export function OnboardingDialog() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2">
                 {/* French Option */}
                 <button
                   type="button"
                   onClick={() => handleSelectLanguage("fr")}
-                  className={`flex flex-col justify-between p-4 rounded-xl border-2 transition-all cursor-pointer text-left ${
+                  className={`flex cursor-pointer flex-col justify-between rounded-xl border-2 p-4 text-left transition-all ${
                     locale === "fr"
                       ? "border-primary bg-primary/5 shadow-sm"
-                      : "border-muted/70 hover:border-primary/40 bg-card"
+                      : "border-muted/70 bg-card hover:border-primary/40"
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-2 w-full">
+                  <div className="mb-2 flex w-full items-center justify-between">
                     <span className="font-semibold text-base">{t("onboarding.langFr", "Français")}</span>
                     {locale === "fr" && (
                       <div className="flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
@@ -173,7 +200,7 @@ export function OnboardingDialog() {
                       </div>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-muted-foreground text-xs">
                     {t("onboarding.langFrDesc", "Interface, attestations d'assiduité et notifications en français.")}
                   </p>
                 </button>
@@ -182,13 +209,13 @@ export function OnboardingDialog() {
                 <button
                   type="button"
                   onClick={() => handleSelectLanguage("en")}
-                  className={`flex flex-col justify-between p-4 rounded-xl border-2 transition-all cursor-pointer text-left ${
+                  className={`flex cursor-pointer flex-col justify-between rounded-xl border-2 p-4 text-left transition-all ${
                     locale === "en"
                       ? "border-primary bg-primary/5 shadow-sm"
-                      : "border-muted/70 hover:border-primary/40 bg-card"
+                      : "border-muted/70 bg-card hover:border-primary/40"
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-2 w-full">
+                  <div className="mb-2 flex w-full items-center justify-between">
                     <span className="font-semibold text-base">{t("onboarding.langEn", "English")}</span>
                     {locale === "en" && (
                       <div className="flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
@@ -196,7 +223,7 @@ export function OnboardingDialog() {
                       </div>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-muted-foreground text-xs">
                     {t("onboarding.langEnDesc", "Full dashboard UI, certificates and notifications in English.")}
                   </p>
                 </button>
@@ -221,7 +248,7 @@ export function OnboardingDialog() {
 
               {/* Theme Mode Buttons */}
               <div className="space-y-2">
-                <Label className="text-xs font-medium text-muted-foreground">Mode d'affichage</Label>
+                <Label className="font-medium text-muted-foreground text-xs">Mode d'affichage</Label>
                 <div className="grid grid-cols-3 gap-2">
                   <Button
                     type="button"
@@ -258,10 +285,10 @@ export function OnboardingDialog() {
 
               {/* Preset Palette Options */}
               <div className="space-y-2">
-                <Label className="text-xs font-medium text-muted-foreground">
+                <Label className="font-medium text-muted-foreground text-xs">
                   {t("onboarding.presetLabel", "Palette de couleurs de l'institution")}
                 </Label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   {THEME_PRESET_OPTIONS.map((preset) => {
                     const isSelected = themePreset === preset.value;
                     return (
@@ -269,18 +296,18 @@ export function OnboardingDialog() {
                         type="button"
                         key={preset.value}
                         onClick={() => handleSelectThemePreset(preset.value)}
-                        className={`flex items-center justify-between p-3 rounded-lg border transition-all cursor-pointer w-full text-left ${
+                        className={`flex w-full cursor-pointer items-center justify-between rounded-lg border p-3 text-left transition-all ${
                           isSelected
                             ? "border-primary bg-primary/5 shadow-xs"
-                            : "border-muted/70 hover:border-primary/40 bg-card"
+                            : "border-muted/70 bg-card hover:border-primary/40"
                         }`}
                       >
                         <div className="flex items-center gap-2.5">
                           <span
-                            className="size-4 rounded-full border border-black/10 dark:border-white/20 shrink-0"
+                            className="size-4 shrink-0 rounded-full border border-black/10 dark:border-white/20"
                             style={{ backgroundColor: preset.primary.light }}
                           />
-                          <span className="text-xs font-medium">{preset.label}</span>
+                          <span className="font-medium text-xs">{preset.label}</span>
                         </div>
                         {isSelected && <Check className="size-3.5 text-primary" />}
                       </button>
@@ -308,7 +335,7 @@ export function OnboardingDialog() {
 
               <div className="space-y-3 pt-1">
                 <div className="space-y-1.5">
-                  <Label htmlFor="center-name" className="text-xs font-medium">
+                  <Label htmlFor="center-name" className="font-medium text-xs">
                     {t("onboarding.instNameLabel", "Nom de l'établissement ou centre")}
                   </Label>
                   <Input
@@ -320,7 +347,7 @@ export function OnboardingDialog() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="primary-dept" className="text-xs font-medium">
+                  <Label htmlFor="primary-dept" className="font-medium text-xs">
                     {t("onboarding.deptLabel", "Département ou filière phare")}
                   </Label>
                   <Input
@@ -332,7 +359,7 @@ export function OnboardingDialog() {
                 </div>
 
                 {/* Recap Card */}
-                <div className="rounded-xl border bg-muted/30 p-3.5 space-y-2 text-xs mt-3">
+                <div className="mt-3 space-y-2 rounded-xl border bg-muted/30 p-3.5 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Langue choisie :</span>
                     <span className="font-semibold">{locale === "fr" ? "Français" : "English"}</span>
@@ -352,7 +379,7 @@ export function OnboardingDialog() {
         </div>
 
         {/* Footer Navigation Buttons */}
-        <DialogFooter className="border-t bg-muted/20 px-6 py-4 flex flex-row items-center justify-between sm:justify-between">
+        <DialogFooter className="flex flex-row items-center justify-between border-t bg-muted/20 px-6 py-4 sm:justify-between">
           <div>
             {step > 1 ? (
               <Button

@@ -10,6 +10,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { users } from "@/data/users";
 import { getPreference } from "@/server/server-actions";
 
+import { AuthGuard } from "./_components/auth-guard";
 import { AccountSwitcher } from "./_components/header/account-switcher";
 import { LanguageSwitcher } from "./_components/header/language-switcher";
 // import { GitHubRepositoriesMenu } from "./_components/header/github-repositories-menu";
@@ -76,6 +77,7 @@ export default async function Layout({ children }: Readonly<{ children: ReactNod
           {children}
         </div>
         <OnboardingDialog />
+        <AuthGuard />
       </SidebarInset>
     </SidebarProvider>
   );
