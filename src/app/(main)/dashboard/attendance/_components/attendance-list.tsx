@@ -2,352 +2,374 @@
 
 import * as React from "react";
 
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  FileCheck,
-  Loader2,
-  MoreHorizontal,
-  RefreshCw,
-  Search,
-} from "lucide-react";
+import { CheckCircle2, Clock, Loader2, MonitorPlay, Plus, RefreshCw, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { fetchStructuredModules, type StructuredModuleItem } from "@/lib/api/academic-structure.api";
+import { apiClient } from "@/lib/api-client";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
-import { fetchAttendanceSessions, updateAttendanceCountsApi } from "./attendance.api";
+import { fetchCohorts } from "../../cohorts/_components/cohorts.api";
+import type { CohortItem } from "../../cohorts/_components/data";
+import { fetchAttendanceSessions, recordAttendanceApi } from "./attendance.api";
 import type { AttendanceSessionItem } from "./data";
-import { ExportReportDialog } from "./export-report-dialog";
-import { RecordAttendanceDialog } from "./record-attendance-dialog";
+
+interface OnlineProgressItem {
+  id: string;
+  studentName: string;
+  cohortId: string;
+  moduleId?: string;
+  event: "session_validated" | "module_completed" | "meet_attended";
+  validatedAt: string;
+}
 
 export function AttendanceList() {
+  const { t } = useTranslation();
   const [sessions, setSessions] = React.useState<AttendanceSessionItem[]>([]);
+  const [cohorts, setCohorts] = React.useState<CohortItem[]>([]);
+  const [modules, setModules] = React.useState<StructuredModuleItem[]>([]);
+  const [onlineProgress, setOnlineProgress] = React.useState<OnlineProgressItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
-  const [searchQuery, setSearchQuery] = React.useState("");
-  const [cohortFilter, setCohortFilter] = React.useState<string>("all");
+  const [selectedCohortId, setSelectedCohortId] = React.useState("all");
+  const [recordOpen, setRecordOpen] = React.useState(false);
+  const [form, setForm] = React.useState({
+    cohortId: "",
+    moduleId: "",
+    sessionDate: new Date().toISOString().slice(0, 10),
+    presentCount: "0",
+    absentCount: "0",
+    justifiedCount: "0",
+  });
 
-  const [selectedSession, setSelectedSession] = React.useState<AttendanceSessionItem | null>(null);
-  const [sheetDialogOpen, setSheetDialogOpen] = React.useState(false);
-
-  const loadData = React.useCallback(async (showToast = false) => {
+  const loadData = React.useCallback(async () => {
     try {
-      const data = await fetchAttendanceSessions();
-      setSessions(Array.isArray(data) ? data : []);
-      if (showToast) {
-        toast.success("Feuilles d'émargement synchronisées", {
-          description: "Données de présence chargées en direct depuis NestJS.",
-        });
+      const [sess, cohs, mods] = await Promise.all([
+        fetchAttendanceSessions(),
+        fetchCohorts().catch(() => []),
+        fetchStructuredModules().catch(() => []),
+      ]);
+      setSessions(Array.isArray(sess) ? sess : []);
+      setCohorts(Array.isArray(cohs) ? cohs : []);
+      setModules(Array.isArray(mods) ? mods : []);
+      if (selectedCohortId !== "all") {
+        const progRes = await apiClient<OnlineProgressItem[]>(
+          `centre/attendance/cohorts/${encodeURIComponent(selectedCohortId)}/progress`,
+        ).catch(() => ({ data: [] }));
+        setOnlineProgress(Array.isArray(progRes.data) ? progRes.data : []);
+      } else {
+        setOnlineProgress([]);
       }
     } catch (err) {
-      toast.error("Impossible de charger les feuilles de présence", {
+      toast.error("Impossible de charger les émargements", {
         description: err instanceof Error ? err.message : String(err),
       });
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [selectedCohortId]);
 
   React.useEffect(() => {
-    void loadData(false);
+    void loadData();
   }, [loadData]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    await loadData(true);
+    await loadData();
   };
 
-  const handleUpdateSession = async (sessionId: string, present: number, absent: number, justified: number) => {
+  const handleRecord = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const coh = cohorts.find((c) => c.id === form.cohortId);
+    const mod = modules.find((m) => m.id === form.moduleId);
+    const present = Number(form.presentCount) || 0;
+    const absent = Number(form.absentCount) || 0;
+    const justified = Number(form.justifiedCount) || 0;
     try {
-      const updated = await updateAttendanceCountsApi(sessionId, { present, absent, justified });
-      setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
-      toast.success("Feuille d'émargement enregistrée", {
-        description: `Présences validées : ${present} présent(s), ${absent} absent(s).`,
+      const created = await recordAttendanceApi({
+        cohortId: coh?.id,
+        cohort: coh?.name || form.cohortId,
+        courseId: mod?.id,
+        course: mod?.title || "Session de travail",
+        sessionDate: form.sessionDate,
+        presentCount: present,
+        absentCount: absent,
+        justifiedCount: justified,
+        totalEnrolled: present + absent + justified,
       });
+      setSessions((prev) => [created, ...prev]);
+      setRecordOpen(false);
+      toast.success("Émargement enregistré");
     } catch (err) {
-      toast.error("Erreur lors de la mise à jour de l'émargement", {
-        description: err instanceof Error ? err.message : String(err),
-      });
+      toast.error(err instanceof Error ? err.message : String(err));
     }
   };
 
-  const filteredSessions = sessions.filter((s) => {
-    const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      s.course.toLowerCase().includes(q) ||
-      s.cohort.toLowerCase().includes(q) ||
-      s.instructor.toLowerCase().includes(q) ||
-      s.code.toLowerCase().includes(q);
-
-    const matchesCohort = cohortFilter === "all" || s.cohort === cohortFilter;
-
-    return matchesSearch && matchesCohort;
-  });
-
-  // KPI Calculations
-  const avgAttendance = Math.round(sessions.reduce((acc, s) => acc + (s.rate || 0), 0) / (sessions.length || 1));
-  const totalTrackedHours = sessions.length * 3.5;
-  const totalUnjustifiedAbsences = sessions.reduce((acc, s) => acc + (s.absentCount || 0), 0);
-  const totalJustified = sessions.reduce((acc, s) => acc + (s.justifiedCount || 0), 0);
-
-  const getStatusBadgeClass = (status: AttendanceSessionItem["status"]) => {
-    if (status === "Recorded") {
-      return "border-emerald-600/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
-    }
-    if (status === "Pending Signatures") {
-      return "border-amber-600/30 bg-amber-500/10 text-amber-600 dark:text-amber-400";
-    }
-    return "border-sky-600/30 bg-sky-500/10 text-sky-600 dark:text-sky-400";
-  };
+  const selectedCohort = cohorts.find((c) => c.id === selectedCohortId);
+  const filteredSessions = sessions.filter((s) =>
+    selectedCohortId === "all" ? true : s.cohort === selectedCohort?.name || s.cohort === selectedCohortId,
+  );
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-2xl tracking-tight">Attendance & Digital Émargement</h1>
-          <p className="text-muted-foreground text-sm">
-            Legally compliant digital signature sheets, hourly tracking, justification audit, and absence warnings.
-          </p>
+          <h1 className="font-bold text-2xl tracking-tight">{t("attendanceUi.title")}</h1>
+          <p className="text-muted-foreground text-sm">{t("attendanceUi.subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={isRefreshing || isLoading}
-            className="gap-2"
-          >
+          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing} className="gap-1.5">
             <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-            Refresh
+            {t("shared.refresh")}
           </Button>
-          <ExportReportDialog />
+          <Button size="sm" onClick={() => setRecordOpen(true)} className="gap-1.5">
+            <Plus className="size-4" />
+            {t("attendanceUi.recordBtn")}
+          </Button>
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-              Avg Center Attendance
-            </span>
-            <CheckCircle2 className="size-4 text-emerald-500" />
-          </div>
-          <div className="mt-2 font-bold text-2xl tracking-tight">{avgAttendance}%</div>
-          <div className="mt-2">
-            <Progress value={avgAttendance} className="h-1.5" />
-          </div>
-        </Card>
-
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">Tracked Hours</span>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              {t("attendanceUi.kpiSheets")}
+            </CardTitle>
             <Clock className="size-4 text-primary" />
-          </div>
-          <div className="mt-2 font-bold text-2xl tracking-tight">{totalTrackedHours}h</div>
-          <div className="mt-1 text-muted-foreground text-xs">Total face-to-face and lab hours</div>
+          </CardHeader>
+          <CardContent>
+            <div className="font-bold text-2xl">{filteredSessions.length}</div>
+          </CardContent>
         </Card>
-
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-              Unjustified Absences
-            </span>
-            <AlertTriangle className="size-4 text-destructive" />
-          </div>
-          <div className="mt-2 font-bold text-2xl tracking-tight">{totalUnjustifiedAbsences}</div>
-          <div className="mt-1 text-muted-foreground text-xs">Awaiting student doctor notes</div>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              {t("attendanceUi.kpiCohorts")}
+            </CardTitle>
+            <Users className="size-4 text-emerald-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="font-bold text-2xl">{cohorts.length}</div>
+          </CardContent>
         </Card>
-
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">Justified Leaves</span>
-            <FileCheck className="size-4 text-blue-500" />
-          </div>
-          <div className="mt-2 font-bold text-2xl tracking-tight">{totalJustified}</div>
-          <div className="mt-1 text-muted-foreground text-xs">Certified administrative exemptions</div>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              {t("attendanceUi.kpiOnline")}
+            </CardTitle>
+            <MonitorPlay className="size-4 text-sky-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="font-bold text-2xl">{onlineProgress.length}</div>
+          </CardContent>
         </Card>
       </div>
 
-      {/* Sessions Table Card */}
+      <div className="flex flex-wrap items-center gap-3">
+        <Select value={selectedCohortId} onValueChange={setSelectedCohortId}>
+          <SelectTrigger className="h-9 w-[260px] text-xs">
+            <SelectValue placeholder="Filtrer par cohorte" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Toutes les cohortes</SelectItem>
+            {cohorts.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.code} — {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
       <Card>
-        <CardHeader className="p-4 pb-3 sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="text-lg">Class Sessions Ledger (Feuilles d&apos;Émargement)</CardTitle>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[220px]">
-                <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search course, cohort, instructor..."
-                  className="h-9 pl-8 text-xs"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-
-              <Select value={cohortFilter} onValueChange={setCohortFilter}>
-                <SelectTrigger className="h-9 w-[180px] text-xs">
-                  <SelectValue placeholder="Cohort Filter" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Cohorts</SelectItem>
-                  <SelectItem value="Promo Dev Master 2024-A">Promo Dev Master 2024-A</SelectItem>
-                  <SelectItem value="Promo Cloud & DevOps 2024-A">Promo Cloud & DevOps 2024-A</SelectItem>
-                  <SelectItem value="Promo Cyber 2024-A">Promo Cyber 2024-A</SelectItem>
-                  <SelectItem value="Promo Data & AI 2024-A">Promo Data & AI 2024-A</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Émargement manuel (Présentiel)</CardTitle>
+          <CardDescription>Feuilles saisies par les formateurs pour les sessions en salle.</CardDescription>
         </CardHeader>
-
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="flex h-48 flex-col items-center justify-center gap-3">
-              <Loader2 className="size-6 animate-spin text-muted-foreground" />
-              <p className="text-muted-foreground text-xs">
-                Chargement des feuilles d&apos;émargement depuis NestJS...
-              </p>
+            <div className="flex h-40 items-center justify-center gap-2 text-muted-foreground text-sm">
+              <Loader2 className="size-4 animate-spin" />
+              Chargement des émargements...
             </div>
           ) : (
-            <div className="rounded-md border-t">
-              <Table>
-                <TableHeader>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Cohorte</TableHead>
+                  <TableHead>Module / Séance</TableHead>
+                  <TableHead>Présents</TableHead>
+                  <TableHead>Absents</TableHead>
+                  <TableHead>Taux</TableHead>
+                  <TableHead>Statut</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredSessions.length === 0 ? (
                   <TableRow>
-                    <TableHead className="w-[300px]">Course & Cohort</TableHead>
-                    <TableHead>Date & Slot</TableHead>
-                    <TableHead>Instructor & Room</TableHead>
-                    <TableHead className="w-[120px] text-center">Presences</TableHead>
-                    <TableHead className="w-[120px] text-center">Attendance %</TableHead>
-                    <TableHead className="w-[120px]">Legal Status</TableHead>
-                    <TableHead className="w-[80px] text-right">Actions</TableHead>
+                    <TableCell colSpan={7} className="py-8 text-center text-muted-foreground text-xs">
+                      Aucune feuille d&apos;émargement enregistrée.
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredSessions.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
-                        No class sessions found matching criteria.
+                ) : (
+                  filteredSessions.map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell className="text-xs">{s.date}</TableCell>
+                      <TableCell className="text-xs">{s.cohort}</TableCell>
+                      <TableCell className="text-xs">{s.course}</TableCell>
+                      <TableCell className="font-medium text-emerald-600 text-xs">{s.presentCount}</TableCell>
+                      <TableCell className="text-destructive text-xs">{s.absentCount}</TableCell>
+                      <TableCell className="text-xs">{s.rate}%</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-[11px]">
+                          {s.status}
+                        </Badge>
                       </TableCell>
                     </TableRow>
-                  ) : (
-                    filteredSessions.map((session) => (
-                      <TableRow key={session.id}>
-                        <TableCell>
-                          <div className="grid gap-1">
-                            <div className="flex items-center gap-2">
-                              <Badge variant="outline" className="font-bold font-mono text-[11px]">
-                                {session.code}
-                              </Badge>
-                              <span className="font-semibold text-foreground text-sm leading-tight">
-                                {session.course}
-                              </span>
-                            </div>
-                            <span className="text-muted-foreground text-xs">{session.cohort}</span>
-                          </div>
-                        </TableCell>
-
-                        <TableCell>
-                          <div className="grid gap-0.5 text-xs">
-                            <span className="font-medium text-foreground">{session.date}</span>
-                            <span className="text-muted-foreground">{session.slot}</span>
-                          </div>
-                        </TableCell>
-
-                        <TableCell>
-                          <div className="grid gap-0.5 text-xs">
-                            <span className="font-medium text-foreground">{session.instructor}</span>
-                            <span className="text-muted-foreground">{session.room}</span>
-                          </div>
-                        </TableCell>
-
-                        <TableCell className="text-center">
-                          <span className="font-semibold text-xs">
-                            {session.presentCount} / {session.totalEnrolled}
-                          </span>
-                          <div className="text-[11px] text-muted-foreground">
-                            {session.absentCount > 0 && (
-                              <span className="text-destructive">{session.absentCount} abs. </span>
-                            )}
-                            {session.justifiedCount > 0 && (
-                              <span className="text-amber-500">({session.justifiedCount} just.)</span>
-                            )}
-                          </div>
-                        </TableCell>
-
-                        <TableCell className="text-center">
-                          <Badge
-                            variant="secondary"
-                            className={`font-bold text-xs ${
-                              session.rate >= 90
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-amber-600 dark:text-amber-400"
-                            }`}
-                          >
-                            {session.rate}%
-                          </Badge>
-                        </TableCell>
-
-                        <TableCell>
-                          <Badge variant="outline" className={`text-xs ${getStatusBadgeClass(session.status)}`}>
-                            {session.status}
-                          </Badge>
-                        </TableCell>
-
-                        <TableCell className="text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="size-8">
-                                <MoreHorizontal className="size-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  setSelectedSession(session);
-                                  setSheetDialogOpen(true);
-                                }}
-                              >
-                                Edit Émargement Sheet
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                  ))
+                )}
+              </TableBody>
+            </Table>
           )}
         </CardContent>
       </Card>
 
-      {/* Record Attendance Dialog */}
-      <RecordAttendanceDialog
-        session={selectedSession}
-        open={sheetDialogOpen}
-        onOpenChange={setSheetDialogOpen}
-        onUpdateSession={handleUpdateSession}
-      />
+      {selectedCohortId !== "all" && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CheckCircle2 className="size-4 text-sky-500" />
+              Suivi automatique (Cohorte en ligne)
+            </CardTitle>
+            <CardDescription>
+              Sessions validées, modules terminés et séances Google Meet suivies automatiquement.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {onlineProgress.length === 0 ? (
+              <div className="py-6 text-center text-muted-foreground text-xs">
+                Aucun événement de suivi automatique enregistré pour cette cohorte.
+              </div>
+            ) : (
+              onlineProgress.map((p) => (
+                <div key={p.id} className="flex items-center justify-between rounded border p-2.5 text-xs">
+                  <span>{p.studentName}</span>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="secondary">{p.event}</Badge>
+                    <span className="text-muted-foreground">{p.validatedAt.slice(0, 10)}</span>
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <Dialog open={recordOpen} onOpenChange={setRecordOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <form onSubmit={(e) => void handleRecord(e)}>
+            <DialogHeader>
+              <DialogTitle>Saisir un émargement</DialogTitle>
+              <DialogDescription>Enregistrez la présence pour une session de travail présentielle.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-1.5">
+                <Label>Cohorte *</Label>
+                <Select value={form.cohortId} onValueChange={(v) => setForm((p) => ({ ...p, cohortId: v }))}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Sélectionner une cohorte" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {cohorts.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.code} — {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Module</Label>
+                <Select value={form.moduleId} onValueChange={(v) => setForm((p) => ({ ...p, moduleId: v }))}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Sélectionner un module" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {modules.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.code} — {m.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="att-date">Date *</Label>
+                <Input
+                  id="att-date"
+                  type="date"
+                  value={form.sessionDate}
+                  onChange={(e) => setForm((p) => ({ ...p, sessionDate: e.target.value }))}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1">
+                  <Label htmlFor="att-pres">Présents</Label>
+                  <Input
+                    id="att-pres"
+                    type="number"
+                    value={form.presentCount}
+                    onChange={(e) => setForm((p) => ({ ...p, presentCount: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="att-abs">Absents</Label>
+                  <Input
+                    id="att-abs"
+                    type="number"
+                    value={form.absentCount}
+                    onChange={(e) => setForm((p) => ({ ...p, absentCount: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="att-just">Justifiés</Label>
+                  <Input
+                    id="att-just"
+                    type="number"
+                    value={form.justifiedCount}
+                    onChange={(e) => setForm((p) => ({ ...p, justifiedCount: e.target.value }))}
+                  />
+                </div>
+              </div>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setRecordOpen(false)}>
+                Annuler
+              </Button>
+              <Button type="submit">Enregistrer</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

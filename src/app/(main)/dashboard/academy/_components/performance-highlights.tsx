@@ -10,6 +10,7 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { type ChartConfig, ChartContainer } from "@/components/ui/chart";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import { fetchCourses } from "../../courses/_components/courses.api";
 
@@ -95,6 +96,7 @@ function PerformanceHighlightBar({
 }
 
 export function PerformanceHighlights() {
+  const { t } = useTranslation();
   const [highlights, setHighlights] = React.useState<PerformanceHighlightItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
 
@@ -142,10 +144,10 @@ export function PerformanceHighlights() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <CardTitle className="text-sm font-medium">Course Success & Validation Rates</CardTitle>
+        <CardTitle className="font-medium text-sm">{t("academy.performance.title")}</CardTitle>
         <CardAction className="flex items-center gap-1 text-muted-foreground text-xs">
           <Link href="/dashboard/courses" className="flex items-center gap-1 hover:text-foreground">
-            Curriculum <ArrowRight className="size-3.5" />
+            {t("common.view")} <ArrowRight className="size-3.5" />
           </Link>
         </CardAction>
       </CardHeader>
@@ -156,7 +158,7 @@ export function PerformanceHighlights() {
           </div>
         ) : highlights.length === 0 ? (
           <div className="flex h-56 items-center justify-center text-muted-foreground text-xs">
-            No course metrics available in database.
+            {t("academy.performance.description")}
           </div>
         ) : (
           <ChartContainer config={chartConfig} className="h-56 w-full">

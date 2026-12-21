@@ -16,6 +16,14 @@ export interface CreateStudentPayload {
   status?: StudentStatus;
 }
 
+export interface BulkStudentsResult {
+  count?: number;
+  createdCount?: number;
+  skippedCount?: number;
+  errors?: Array<{ row: number; email?: string; reason: string }>;
+  students?: StudentItem[];
+}
+
 export async function fetchStudents(): Promise<StudentItem[]> {
   const response = await apiClient<StudentItem[]>("centre/students");
   return response.data;
@@ -29,8 +37,8 @@ export async function createStudentApi(payload: CreateStudentPayload): Promise<S
   return response.data;
 }
 
-export async function createBulkStudentsApi(students: CreateStudentPayload[]): Promise<StudentItem[]> {
-  const response = await apiClient<StudentItem[]>("centre/students/bulk", {
+export async function createBulkStudentsApi(students: CreateStudentPayload[]): Promise<BulkStudentsResult> {
+  const response = await apiClient<BulkStudentsResult>("centre/students/bulk", {
     method: "POST",
     body: JSON.stringify({ students }),
   });

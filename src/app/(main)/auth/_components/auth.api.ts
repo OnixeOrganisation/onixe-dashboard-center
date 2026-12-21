@@ -8,6 +8,7 @@ export interface SendLoginOtpPayload {
 export interface SendLoginOtpData {
   statusCode?: number;
   success: boolean;
+  emailSent?: boolean;
   message: string;
   email: string;
   cooldownSeconds?: number;
@@ -33,6 +34,7 @@ export interface AuthenticatedUser {
   role: string;
   avatar?: string;
   tenantId: string;
+  institutionName?: string;
 }
 
 export interface VerifyLoginOtpData {

@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,13 +27,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
-import { AssignHodDialog } from "./assign-hod-dialog";
 import { CreateDepartmentDialog } from "./create-department-dialog";
 import { CreateProgramDialog } from "./create-program-dialog";
 import type { DepartmentItem, ProgramItem } from "./data";
 import {
-  assignHodApi,
   type CreateDepartmentPayload,
   type CreateProgramPayload,
   createDepartmentApi,
@@ -44,13 +42,13 @@ import {
 } from "./departments.api";
 
 export function DepartmentsList() {
+  const { t } = useTranslation();
   const [departments, setDepartments] = React.useState<DepartmentItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
   const [searchQuery, setSearchQuery] = React.useState("");
   const [selectedDept, setSelectedDept] = React.useState<DepartmentItem | null>(null);
-  const [hodDialogOpen, setHodDialogOpen] = React.useState(false);
   const [programDialogOpen, setProgramDialogOpen] = React.useState(false);
 
   const loadData = React.useCallback(async (showToast = false) => {
@@ -97,27 +95,6 @@ export function DepartmentsList() {
     }
   };
 
-  const handleUpdateHod = async (deptId: string, hod: DepartmentItem["headOfDepartment"]): Promise<boolean> => {
-    try {
-      const updated = await assignHodApi(deptId, {
-        instructorId: hod.id || `inst_${Date.now()}`,
-        name: hod.name,
-        email: hod.email,
-        matricule: hod.matricule,
-      });
-      setDepartments((prev) => prev.map((d) => (d.id === deptId ? updated : d)));
-      toast.success("Chef de département assigné", {
-        description: `${hod.name} a été nommé à la direction du département.`,
-      });
-      return true;
-    } catch (err) {
-      toast.error("Échec de l'assignation du chef de département", {
-        description: err instanceof Error ? err.message : String(err),
-      });
-      return false;
-    }
-  };
-
   const handleAddProgram = async (deptId: string, payload: CreateProgramPayload): Promise<boolean> => {
     try {
       const updated = await createProgramApi(deptId, payload);
@@ -150,11 +127,7 @@ export function DepartmentsList() {
 
   const filteredDepts = departments.filter((d) => {
     const q = searchQuery.toLowerCase();
-    return (
-      d.name.toLowerCase().includes(q) ||
-      d.code.toLowerCase().includes(q) ||
-      d.headOfDepartment.name.toLowerCase().includes(q)
-    );
+    return d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q);
   });
 
   const totalPrograms = departments.reduce((acc, d) => acc + d.programsCount, 0);
@@ -166,10 +139,8 @@ export function DepartmentsList() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-2xl tracking-tight">Academic Departments & Degree Tracks</h1>
-          <p className="text-muted-foreground text-sm">
-            Structure academic faculties, assign department heads (HOD), configure study programs and degree curricula.
-          </p>
+          <h1 className="font-bold text-2xl tracking-tight">{t("departments.title")}</h1>
+          <p className="text-muted-foreground text-sm">{t("departments.subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -180,7 +151,7 @@ export function DepartmentsList() {
             className="h-9 gap-2"
           >
             <RefreshCw className={`size-4 ${isRefreshing ? "animate-spin" : ""}`} />
-            Refresh
+            {t("departments.refresh")}
           </Button>
           <CreateDepartmentDialog onAddDepartment={handleAddDepartment} />
         </div>
@@ -191,43 +162,45 @@ export function DepartmentsList() {
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-              Departments Established
+              {t("departments.kpiEstablished")}
             </span>
             <Building className="size-4 text-primary" />
           </div>
           <div className="mt-2 font-bold text-2xl tracking-tight">{departments.length}</div>
-          <div className="mt-1 text-muted-foreground text-xs">Active faculty divisions</div>
-        </Card>
-
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">Degree Programs</span>
-            <Award className="size-4 text-sky-500" />
-          </div>
-          <div className="mt-2 font-bold text-2xl tracking-tight">{totalPrograms}</div>
-          <div className="mt-1 text-muted-foreground text-xs">Bachelors, Masters & Certificates</div>
+          <div className="mt-1 text-muted-foreground text-xs">{t("departments.kpiEstablishedDesc")}</div>
         </Card>
 
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-              Department Faculty
+              {t("departments.kpiPrograms")}
+            </span>
+            <Award className="size-4 text-sky-500" />
+          </div>
+          <div className="mt-2 font-bold text-2xl tracking-tight">{totalPrograms}</div>
+          <div className="mt-1 text-muted-foreground text-xs">{t("departments.kpiProgramsDesc")}</div>
+        </Card>
+
+        <Card className="p-4">
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              {t("departments.kpiFaculty")}
             </span>
             <UserCheck className="size-4 text-emerald-500" />
           </div>
           <div className="mt-2 font-bold text-2xl tracking-tight">{totalFaculty}</div>
-          <div className="mt-1 text-muted-foreground text-xs">Appointed educators & researchers</div>
+          <div className="mt-1 text-muted-foreground text-xs">{t("departments.kpiFacultyDesc")}</div>
         </Card>
 
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-              Enrolled Learners
+              {t("departments.kpiLearners")}
             </span>
             <GraduationCap className="size-4 text-purple-500" />
           </div>
           <div className="mt-2 font-bold text-2xl tracking-tight">{totalStudents}</div>
-          <div className="mt-1 text-muted-foreground text-xs">Across all academic tracks</div>
+          <div className="mt-1 text-muted-foreground text-xs">{t("departments.kpiLearnersDesc")}</div>
         </Card>
       </div>
 
@@ -236,7 +209,7 @@ export function DepartmentsList() {
         <div className="relative max-w-sm flex-1">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input
-            placeholder="Search departments, codes, HOD..."
+            placeholder="Rechercher un département ou un code..."
             className="h-9 pl-8 text-xs"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -285,22 +258,14 @@ export function DepartmentsList() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuLabel>Department Actions</DropdownMenuLabel>
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setSelectedDept(dept);
-                          setHodDialogOpen(true);
-                        }}
-                      >
-                        Appoint / Change HOD
-                      </DropdownMenuItem>
+                      <DropdownMenuLabel>Actions</DropdownMenuLabel>
                       <DropdownMenuItem
                         onClick={() => {
                           setSelectedDept(dept);
                           setProgramDialogOpen(true);
                         }}
                       >
-                        Add Study Program
+                        Ajouter une filière
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
@@ -315,24 +280,6 @@ export function DepartmentsList() {
               </CardHeader>
 
               <CardContent className="space-y-4 pb-4">
-                {/* Head of Department Card */}
-                <div className="flex items-center justify-between rounded-lg border bg-muted/20 p-3">
-                  <div className="flex items-center gap-3">
-                    <Avatar className="size-8">
-                      <AvatarFallback className="font-bold text-xs">
-                        {dept.headOfDepartment.name.slice(0, 2).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="grid gap-0.5 text-xs">
-                      <span className="font-semibold text-foreground">{dept.headOfDepartment.name}</span>
-                      <span className="text-[11px] text-muted-foreground">Head of Department (HOD)</span>
-                    </div>
-                  </div>
-                  <Badge variant="outline" className="font-mono text-[11px]">
-                    {dept.headOfDepartment.matricule}
-                  </Badge>
-                </div>
-
                 {/* Department Metrics */}
                 <div className="grid grid-cols-3 gap-2 text-center text-xs">
                   <div className="rounded-md border bg-background p-2">
@@ -396,13 +343,6 @@ export function DepartmentsList() {
       )}
 
       {/* Modals */}
-      <AssignHodDialog
-        department={selectedDept}
-        open={hodDialogOpen}
-        onOpenChange={setHodDialogOpen}
-        onUpdateHod={handleUpdateHod}
-      />
-
       <CreateProgramDialog
         department={selectedDept}
         open={programDialogOpen}

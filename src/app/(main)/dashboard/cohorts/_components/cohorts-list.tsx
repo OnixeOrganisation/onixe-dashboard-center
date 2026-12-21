@@ -21,6 +21,13 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  type FiliereItem,
+  fetchFilieres,
+  fetchSpecialties,
+  type SpecialtyItem,
+} from "@/lib/api/academic-structure.api";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import {
   type CreateCohortPayload,
@@ -44,18 +51,28 @@ function getStatusBadgeClass(status: CohortItem["status"]) {
 }
 
 export function CohortsList() {
+  const { t } = useTranslation();
   const [cohorts, setCohorts] = React.useState<CohortItem[]>([]);
+  const [filieres, setFilieres] = React.useState<FiliereItem[]>([]);
+  const [specialties, setSpecialties] = React.useState<SpecialtyItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
   const [search, setSearch] = React.useState("");
-  const [selectedDept, setSelectedDept] = React.useState("all");
+  const [selectedFiliere, setSelectedFiliere] = React.useState("all");
+  const [selectedSpecialty, setSelectedSpecialty] = React.useState("all");
   const [statusFilter, setStatusFilter] = React.useState("all");
 
   const loadData = React.useCallback(async (showToast = false) => {
     try {
-      const data = await fetchCohorts();
+      const [data, fils, specs] = await Promise.all([
+        fetchCohorts(),
+        fetchFilieres().catch(() => []),
+        fetchSpecialties().catch(() => []),
+      ]);
       setCohorts(Array.isArray(data) ? data : []);
+      setFilieres(Array.isArray(fils) ? fils : []);
+      setSpecialties(Array.isArray(specs) ? specs : []);
       if (showToast) {
         toast.success("Promotions synchronisées", {
           description: "Données des promotions académiques récupérées en direct depuis le serveur NestJS.",
@@ -126,20 +143,29 @@ export function CohortsList() {
     }
   };
 
+  const specialtyMap = React.useMemo(() => {
+    const map = new Map<string, SpecialtyItem>();
+    for (const s of specialties) map.set(s.id, s);
+    return map;
+  }, [specialties]);
+
   const filteredCohorts = cohorts.filter((cohort) => {
     const matchesSearch =
       cohort.name.toLowerCase().includes(search.toLowerCase()) ||
       cohort.code.toLowerCase().includes(search.toLowerCase()) ||
       cohort.department.toLowerCase().includes(search.toLowerCase());
 
-    const matchesDept = selectedDept === "all" || cohort.department === selectedDept;
+    const resolvedFiliereId =
+      cohort.filiereId || (cohort.specialtyId ? specialtyMap.get(cohort.specialtyId)?.filiereId : undefined);
+    const matchesFiliere = selectedFiliere === "all" || resolvedFiliereId === selectedFiliere;
+    const matchesSpecialty = selectedSpecialty === "all" || cohort.specialtyId === selectedSpecialty;
     const matchesStatus =
       statusFilter === "all" ||
       (statusFilter === "active" && cohort.status === "In Progress") ||
       (statusFilter === "upcoming" && cohort.status === "Starting Soon") ||
       (statusFilter === "graduated" && cohort.status === "Graduated");
 
-    return matchesSearch && matchesDept && matchesStatus;
+    return matchesSearch && matchesFiliere && matchesSpecialty && matchesStatus;
   });
 
   const totalLearners = cohorts.reduce((acc, c) => acc + c.enrolledStudents, 0);
@@ -152,15 +178,13 @@ export function CohortsList() {
       {/* Top Header & Actions */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="font-bold text-2xl text-foreground tracking-tight md:text-3xl">Cohorts & Promotions</h1>
-          <p className="text-muted-foreground text-sm">
-            Manage academic promotions, class sizes, room assignments and cohort schedules.
-          </p>
+          <h1 className="font-bold text-2xl text-foreground tracking-tight md:text-3xl">{t("cohorts.title")}</h1>
+          <p className="text-muted-foreground text-sm">{t("cohorts.subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing} className="gap-2">
             <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-            Refresh
+            {t("cohorts.refresh")}
           </Button>
           <CreateCohortDialog onCohortCreated={handleAddCohort} />
         </div>
@@ -170,50 +194,52 @@ export function CohortsList() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="font-medium text-muted-foreground text-sm">Active Cohorts</CardTitle>
+            <CardTitle className="font-medium text-muted-foreground text-sm">{t("cohorts.kpiActive")}</CardTitle>
             <Layers className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="font-bold text-2xl">{cohorts.length}</div>
             <p className="text-muted-foreground text-xs">
-              {cohorts.filter((c) => c.status === "In Progress").length} in session ·{" "}
-              {cohorts.filter((c) => c.status === "Starting Soon").length} starting soon
+              {cohorts.filter((c) => c.status === "In Progress").length} /{" "}
+              {cohorts.filter((c) => c.status === "Starting Soon").length}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="font-medium text-muted-foreground text-sm">Enrolled Learners</CardTitle>
+            <CardTitle className="font-medium text-muted-foreground text-sm">{t("cohorts.kpiEnrolled")}</CardTitle>
             <Users className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="font-bold text-2xl">{totalLearners}</div>
-            <p className="text-muted-foreground text-xs">Capacity: {totalCapacity} places across all classes</p>
+            <p className="text-muted-foreground text-xs">
+              {t("cohorts.capacity")}: {totalCapacity}
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="font-medium text-muted-foreground text-sm">Capacity Fill Rate</CardTitle>
+            <CardTitle className="font-medium text-muted-foreground text-sm">{t("cohorts.kpiFillRate")}</CardTitle>
             <GraduationCap className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="font-bold text-2xl">
               {totalCapacity > 0 ? Math.round((totalLearners / totalCapacity) * 100) : 0}%
             </div>
-            <p className="text-muted-foreground text-xs">Optimal pedagogical ratio</p>
+            <p className="text-muted-foreground text-xs">{t("cohorts.kpiFillRateDesc")}</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="font-medium text-muted-foreground text-sm">Avg. Attendance</CardTitle>
+            <CardTitle className="font-medium text-muted-foreground text-sm">{t("cohorts.kpiAvgAttendance")}</CardTitle>
             <Clock className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="font-bold text-2xl">{avgAttendance}%</div>
-            <p className="text-muted-foreground text-xs">Across all active academic promotions</p>
+            <p className="text-muted-foreground text-xs">{t("cohorts.kpiAvgAttendanceDesc")}</p>
           </CardContent>
         </Card>
       </div>
@@ -248,18 +274,33 @@ export function CohortsList() {
             </TabsList>
           </Tabs>
 
-          <Select value={selectedDept} onValueChange={setSelectedDept}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="All Departments" />
+          <Select value={selectedFiliere} onValueChange={setSelectedFiliere}>
+            <SelectTrigger className="w-[190px]">
+              <SelectValue placeholder="Toutes les filières" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Departments</SelectItem>
-              <SelectItem value="Computer Science">Computer Science</SelectItem>
-              <SelectItem value="Security & Networks">Security & Networks</SelectItem>
-              <SelectItem value="Artificial Intelligence">Artificial Intelligence</SelectItem>
-              <SelectItem value="Software Systems">Software Systems</SelectItem>
-              <SelectItem value="Cloud Architecture">Cloud Architecture</SelectItem>
-              <SelectItem value="Design & UX">Design & UX</SelectItem>
+              <SelectItem value="all">Toutes les filières</SelectItem>
+              {filieres.map((f) => (
+                <SelectItem key={f.id} value={f.id}>
+                  {f.code} — {f.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select value={selectedSpecialty} onValueChange={setSelectedSpecialty}>
+            <SelectTrigger className="w-[190px]">
+              <SelectValue placeholder="Toutes les spécialités" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Toutes les spécialités</SelectItem>
+              {specialties
+                .filter((s) => selectedFiliere === "all" || s.filiereId === selectedFiliere)
+                .map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.code} — {s.name}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
         </div>

@@ -32,6 +32,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { exportToCsv } from "@/lib/export-engine/export-csv";
 import { printHtmlDocument } from "@/lib/export-engine/print-document";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import { CreateInvoiceDialog } from "./create-invoice-dialog";
 import type { InvoiceItem, PaymentRecordItem } from "./data";
@@ -39,6 +40,7 @@ import { fetchInvoices, fetchPayments } from "./finance.api";
 import { RecordPaymentDialog } from "./record-payment-dialog";
 
 export function FinanceList() {
+  const { t } = useTranslation();
   const [invoices, setInvoices] = React.useState<InvoiceItem[]>([]);
   const [payments, setPayments] = React.useState<PaymentRecordItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -66,7 +68,7 @@ export function FinanceList() {
   }, []);
 
   React.useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   const handleAddInvoice = (newInv: InvoiceItem) => {
@@ -283,10 +285,8 @@ export function FinanceList() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-2xl tracking-tight">Tuition Invoicing & Financial Ledger</h1>
-          <p className="text-muted-foreground text-sm">
-            Live database ledger: tuition billing, OPCO apprenticeship collections, treasury receipts, and settlements.
-          </p>
+          <h1 className="font-bold text-2xl tracking-tight">{t("finance.title")}</h1>
+          <p className="text-muted-foreground text-sm">{t("finance.subtitle")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" className="gap-2" onClick={loadData} disabled={isLoading}>

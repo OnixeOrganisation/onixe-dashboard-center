@@ -6,6 +6,9 @@ export interface CohortItem {
   name: string;
   department: string;
   departmentId: string;
+  filiereId?: string;
+  specialtyId?: string;
+  diplomaType?: string;
   leadInstructor: {
     name: string;
     email: string;

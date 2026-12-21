@@ -33,6 +33,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { exportToCsv } from "@/lib/export-engine/export-csv";
 import { printHtmlDocument } from "@/lib/export-engine/print-document";
 import { generateDiplomaAttestationHtml } from "@/lib/export-engine/templates/diploma-attestation";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import { fetchDiplomas, type IssueDiplomaPayload, issueDiplomaApi, updateDiplomaStatusApi } from "./certifications.api";
 import type { DiplomaItem } from "./data";
@@ -40,6 +41,7 @@ import { IssueDiplomaDialog } from "./issue-diploma-dialog";
 import { VerifyDiplomaDialog } from "./verify-diploma-dialog";
 
 export function CertificationsList() {
+  const { t } = useTranslation();
   const [diplomas, setDiplomas] = React.useState<DiplomaItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
@@ -166,10 +168,8 @@ export function CertificationsList() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-2xl tracking-tight">Diplomas & Certified Credentials</h1>
-          <p className="text-muted-foreground text-sm">
-            Deliver digitally signed parchments, cryptographic verification seals, and academic degree records.
-          </p>
+          <h1 className="font-bold text-2xl tracking-tight">{t("certifications.title")}</h1>
+          <p className="text-muted-foreground text-sm">{t("certifications.subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button

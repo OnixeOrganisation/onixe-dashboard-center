@@ -2,364 +2,358 @@
 
 import * as React from "react";
 
-import {
-  Building2,
-  CheckCircle2,
-  CreditCard,
-  Loader2,
-  MoreHorizontal,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-} from "lucide-react";
+import { Building2, Link2, Loader2, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { buildInviteUrl, createStaffInvitationApi } from "@/lib/api/invitations.api";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
-import { CreateStaffDialog } from "./create-staff-dialog";
-import { ACCESS_LEVELS, STAFF_DEPARTMENTS, type StaffItem } from "./data";
-import { fetchStaff, updateStaffApi } from "./staff.api";
-import { StaffDetailsDialog } from "./staff-details-dialog";
+import { type CustomRoleResponse, fetchRolesRaw } from "../../roles/_components/roles.api";
+import type { StaffItem } from "./data";
+import { createStaffApi, deleteStaffApi, fetchStaff, updateStaffApi } from "./staff.api";
 
 export function StaffList() {
+  const { t } = useTranslation();
   const [staffList, setStaffList] = React.useState<StaffItem[]>([]);
+  const [roles, setRoles] = React.useState<CustomRoleResponse[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
-  const [searchQuery, setSearchQuery] = React.useState("");
-  const [deptFilter, setDeptFilter] = React.useState<string>("all");
-  const [accessFilter, setAccessFilter] = React.useState<string>("all");
+  const [isRefreshing, setIsRefreshing] = React.useState(false);
 
-  const [selectedStaff, setSelectedStaff] = React.useState<StaffItem | null>(null);
-  const [detailsOpen, setDetailsOpen] = React.useState(false);
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const [form, setForm] = React.useState({
+    name: "",
+    email: "",
+    phone: "",
+    roleId: "",
+    department: "Direction & Pédagogie",
+  });
 
   const loadData = React.useCallback(async () => {
     try {
-      setIsLoading(true);
-      const data = await fetchStaff();
-      setStaffList(data || []);
-    } catch (err: any) {
-      toast.error("Error loading staff directory", {
-        description: err.message || "Failed to reach NestJS API gateway.",
+      const [stf, rls] = await Promise.all([fetchStaff(), fetchRolesRaw().catch(() => [])]);
+      setStaffList(Array.isArray(stf) ? stf : []);
+      setRoles(Array.isArray(rls) ? rls : []);
+    } catch (err) {
+      toast.error("Impossible de charger le personnel", {
+        description: err instanceof Error ? err.message : String(err),
       });
-      setStaffList([]);
     } finally {
       setIsLoading(false);
+      setIsRefreshing(false);
     }
   }, []);
 
   React.useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
-  const handleAddStaff = (newStaff: StaffItem) => {
-    setStaffList((prev) => [newStaff, ...prev]);
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    await loadData();
   };
 
-  const handleToggleStatus = async (id: string, newStatus: StaffItem["status"]) => {
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.email.trim()) return;
+    const selectedRole = roles.find((r) => r.id === form.roleId);
     try {
-      await updateStaffApi(id, { status: newStatus });
-      setStaffList((prev) => prev.map((s) => (s.id === id ? { ...s, status: newStatus } : s)));
-      toast.info("Status Changed", {
-        description: `Staff member's status is now ${newStatus}.`,
+      const created = await createStaffApi({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        role: selectedRole?.roleName || "Membre du personnel",
+        department: form.department.trim() || "Administration",
+        accessLevel: (selectedRole?.accessLevel as StaffItem["accessLevel"]) || "Operator",
+        permissions: selectedRole?.permissions || [],
       });
-    } catch (err: any) {
-      toast.error("Failed to update status", { description: err.message });
+      setStaffList((prev) => [created, ...prev]);
+      setCreateOpen(false);
+      setForm({ name: "", email: "", phone: "", roleId: "", department: "Direction & Pédagogie" });
+      toast.success("Membre du personnel ajouté");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleCopyInvite = async (staff: StaffItem) => {
+    try {
+      const inv = await createStaffInvitationApi({
+        staffId: staff.id,
+        roleName: staff.role,
+        email: staff.email,
+        recipientName: staff.name,
+      });
+      const url = buildInviteUrl("staff", inv.token);
+      await navigator.clipboard?.writeText(url);
+      toast.success("Lien d'invitation copié", { description: url });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleToggleStatus = async (staff: StaffItem) => {
+    const nextStatus: StaffItem["status"] = staff.status === "Active" ? "Suspended" : "Active";
+    try {
+      await updateStaffApi(staff.id, { status: nextStatus });
+      setStaffList((prev) => prev.map((s) => (s.id === staff.id ? { ...s, status: nextStatus } : s)));
+      toast.success(`Statut mis à jour : ${nextStatus}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteStaffApi(id);
+      setStaffList((prev) => prev.filter((s) => s.id !== id));
+      toast.success("Membre supprimé");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
     }
   };
 
   const filteredStaff = staffList.filter((s) => {
-    const matchesSearch =
-      s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.matricule.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.role.toLowerCase().includes(searchQuery.toLowerCase());
-
-    const matchesDept = deptFilter === "all" || s.department === deptFilter;
-    const matchesAccess = accessFilter === "all" || s.accessLevel === accessFilter;
-
-    return matchesSearch && matchesDept && matchesAccess;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return `${s.name} ${s.email} ${s.role} ${s.department}`.toLowerCase().includes(q);
   });
 
-  // KPI Calculations
-  const totalStaff = staffList.length;
-  const superAdmins = staffList.filter((s) => s.accessLevel === "Super Admin").length;
-  const financeStaff = staffList.filter((s) => s.accessLevel === "Financial Officer").length;
-  const activeStaff = staffList.filter((s) => s.status === "Active").length;
-
-  const getStatusBadgeClass = (status: StaffItem["status"]) => {
-    if (status === "Active") {
-      return "border-emerald-600/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
-    }
-    if (status === "On Leave") {
-      return "border-amber-600/30 bg-amber-500/10 text-amber-600 dark:text-amber-400";
-    }
-    return "border-destructive/30 bg-destructive/10 text-destructive";
-  };
-
-  const getAccessBadgeClass = (access: StaffItem["accessLevel"]) => {
-    if (access === "Super Admin") {
-      return "border-purple-600/30 bg-purple-500/10 text-purple-600 dark:text-purple-400";
-    }
-    if (access === "Financial Officer") {
-      return "border-emerald-600/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
-    }
-    if (access === "Academic Officer") {
-      return "border-sky-600/30 bg-sky-500/10 text-sky-600 dark:text-sky-400";
-    }
-    return "border-muted bg-muted text-muted-foreground";
-  };
+  const activeCount = staffList.filter((s) => s.status === "Active").length;
+  const uniqueDepts = new Set(staffList.map((s) => s.department).filter(Boolean)).size;
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-2xl tracking-tight">Center Staff & Administration</h1>
-          <p className="text-muted-foreground text-sm">
-            Live database management: academic leadership, finance officers, registrars, and operational campus staff.
-          </p>
+          <h1 className="font-bold text-2xl tracking-tight">{t("staffUi.title")}</h1>
+          <p className="text-muted-foreground text-sm">{t("staffUi.subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-2" onClick={loadData} disabled={isLoading}>
-            <RefreshCw className={`size-4 ${isLoading ? "animate-spin" : ""}`} />
-            Refresh
+          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing} className="gap-1.5">
+            <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+            {t("shared.refresh")}
           </Button>
-          <CreateStaffDialog onAddStaff={handleAddStaff} />
+          <Button size="sm" onClick={() => setCreateOpen(true)} className="gap-1.5">
+            <Plus className="size-4" />
+            {t("staffUi.addMember")}
+          </Button>
         </div>
       </div>
 
-      {isLoading ? (
-        <div className="flex h-64 flex-col items-center justify-center gap-2">
-          <Loader2 className="size-8 animate-spin text-primary" />
-          <p className="text-muted-foreground text-sm">Connecting to live NestJS staff database...</p>
-        </div>
-      ) : (
-        <>
-          {/* KPI Metrics */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">Total Staff</span>
-                <Building2 className="size-4 text-primary" />
-              </div>
-              <div className="mt-2 font-bold text-2xl tracking-tight">{totalStaff}</div>
-              <div className="mt-1 text-muted-foreground text-xs">{activeStaff} active accounts</div>
-            </Card>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              {t("staffUi.kpiTotal")}
+            </CardTitle>
+            <Building2 className="size-4 text-primary" />
+          </CardHeader>
+          <CardContent>
+            <div className="font-bold text-2xl">{staffList.length}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              {t("staffUi.kpiActive")}
+            </CardTitle>
+            <UserCheck className="size-4 text-emerald-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="font-bold text-2xl">{activeCount}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              {t("staffUi.kpiServices")}
+            </CardTitle>
+            <ShieldCheck className="size-4 text-sky-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="font-bold text-2xl">{uniqueDepts}</div>
+          </CardContent>
+        </Card>
+      </div>
 
-            <Card className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-                  Super Administrators
-                </span>
-                <ShieldCheck className="size-4 text-purple-500" />
-              </div>
-              <div className="mt-2 font-bold text-2xl tracking-tight">{superAdmins}</div>
-              <div className="mt-1 font-medium text-purple-600 text-xs">Full organizational scope</div>
-            </Card>
+      <div className="relative max-w-sm">
+        <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+        <Input
+          placeholder={t("staffUi.searchPlaceholder")}
+          className="h-9 pl-8 text-xs"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+      </div>
 
-            <Card className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-                  Finance & Cashiers
-                </span>
-                <CreditCard className="size-4 text-emerald-500" />
-              </div>
-              <div className="mt-2 font-bold text-2xl tracking-tight">{financeStaff}</div>
-              <div className="mt-1 text-muted-foreground text-xs">Bursary & treasury management</div>
-            </Card>
+      <Card>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="flex h-48 items-center justify-center gap-2 text-muted-foreground text-sm">
+              <Loader2 className="size-4 animate-spin" />
+              Chargement du personnel...
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Collaborateur</TableHead>
+                  <TableHead>Rôle</TableHead>
+                  <TableHead>Service</TableHead>
+                  <TableHead>Statut</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredStaff.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-10 text-center text-muted-foreground text-xs">
+                      Aucun membre du personnel enregistré.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredStaff.map((staff) => (
+                    <TableRow key={staff.id}>
+                      <TableCell>
+                        <div className="font-semibold text-sm">{staff.name}</div>
+                        <div className="text-muted-foreground text-xs">{staff.email}</div>
+                      </TableCell>
+                      <TableCell className="text-xs">{staff.role}</TableCell>
+                      <TableCell className="text-xs">{staff.department}</TableCell>
+                      <TableCell>
+                        <Badge variant={staff.status === "Active" ? "default" : "secondary"} className="text-[11px]">
+                          {staff.status === "Active" ? "Actif" : "Suspendu"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1 text-xs"
+                            onClick={() => void handleCopyInvite(staff)}
+                          >
+                            <Link2 className="size-3" />
+                            Inviter
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 text-xs"
+                            onClick={() => void handleToggleStatus(staff)}
+                          >
+                            {staff.status === "Active" ? "Suspendre" : "Activer"}
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="size-7 text-destructive"
+                            onClick={() => void handleDelete(staff.id)}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
-            <Card className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-                  Departments Represented
-                </span>
-                <CheckCircle2 className="size-4 text-sky-500" />
-              </div>
-              <div className="mt-2 font-bold text-2xl tracking-tight">{STAFF_DEPARTMENTS.length}</div>
-              <div className="mt-1 text-muted-foreground text-xs">Comprehensive operations</div>
-            </Card>
-          </div>
-
-          {/* Main Table Card */}
-          <Card>
-            <CardHeader className="p-4 pb-3 sm:p-6">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <CardTitle className="text-lg">Staff Directory</CardTitle>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative min-w-[220px]">
-                    <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Search staff, role, email..."
-                      className="h-9 pl-8 text-xs"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                    />
-                  </div>
-
-                  <Select value={deptFilter} onValueChange={setDeptFilter}>
-                    <SelectTrigger className="h-9 w-[170px] text-xs">
-                      <SelectValue placeholder="Department" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Departments</SelectItem>
-                      {STAFF_DEPARTMENTS.map((d) => (
-                        <SelectItem key={d} value={d}>
-                          {d}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-
-                  <Select value={accessFilter} onValueChange={setAccessFilter}>
-                    <SelectTrigger className="h-9 w-[150px] text-xs">
-                      <SelectValue placeholder="Access Level" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Roles</SelectItem>
-                      {ACCESS_LEVELS.map((lvl) => (
-                        <SelectItem key={lvl} value={lvl}>
-                          {lvl}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="sm:max-w-[520px]">
+          <form onSubmit={(e) => void handleCreate(e)}>
+            <DialogHeader>
+              <DialogTitle>Ajouter un membre du personnel</DialogTitle>
+              <DialogDescription>Attribuez un rôle défini dans Rôles & Permissions.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="stf-name">Nom complet *</Label>
+                  <Input
+                    id="stf-name"
+                    placeholder="ex: Nadine Touré"
+                    value={form.name}
+                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="stf-email">Email *</Label>
+                  <Input
+                    id="stf-email"
+                    type="email"
+                    placeholder="nom@centre.edu"
+                    value={form.email}
+                    onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                    required
+                  />
                 </div>
               </div>
-            </CardHeader>
-
-            <CardContent className="p-0">
-              <div className="rounded-md border-t">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-[260px]">Staff Member</TableHead>
-                      <TableHead>Role / Title</TableHead>
-                      <TableHead>Department</TableHead>
-                      <TableHead className="w-[140px]">Access Level</TableHead>
-                      <TableHead className="w-[140px]">Last Activity</TableHead>
-                      <TableHead className="w-[100px]">Status</TableHead>
-                      <TableHead className="w-[80px] text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredStaff.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
-                          No staff members found in database.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      filteredStaff.map((staff) => (
-                        <TableRow key={staff.id}>
-                          <TableCell>
-                            <div className="flex items-center gap-3">
-                              <Avatar className="size-9">
-                                {staff.avatar && <AvatarImage src={staff.avatar} alt={staff.name} />}
-                                <AvatarFallback className="font-bold text-xs">
-                                  {staff.name
-                                    .split(" ")
-                                    .map((n) => n[0])
-                                    .join("")
-                                    .toUpperCase()}
-                                </AvatarFallback>
-                              </Avatar>
-                              <div className="grid gap-0.5 text-xs">
-                                <span className="font-semibold text-foreground text-sm">{staff.name}</span>
-                                <div className="flex items-center gap-1.5 text-muted-foreground">
-                                  <span className="font-mono text-[11px]">{staff.matricule}</span>
-                                  <span>•</span>
-                                  <span className="max-w-[140px] truncate">{staff.email}</span>
-                                </div>
-                              </div>
-                            </div>
-                          </TableCell>
-
-                          <TableCell>
-                            <span className="font-medium text-foreground text-xs">{staff.role}</span>
-                          </TableCell>
-
-                          <TableCell>
-                            <span className="text-muted-foreground text-xs">{staff.department}</span>
-                          </TableCell>
-
-                          <TableCell>
-                            <Badge variant="secondary" className={getAccessBadgeClass(staff.accessLevel)}>
-                              {staff.accessLevel}
-                            </Badge>
-                          </TableCell>
-
-                          <TableCell>
-                            <span className="text-muted-foreground text-xs">{staff.lastLogin}</span>
-                          </TableCell>
-
-                          <TableCell>
-                            <Badge variant="secondary" className={getStatusBadgeClass(staff.status)}>
-                              {staff.status}
-                            </Badge>
-                          </TableCell>
-
-                          <TableCell className="text-right">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="size-8">
-                                  <MoreHorizontal className="size-4" />
-                                  <span className="sr-only">Open actions</span>
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    setSelectedStaff(staff);
-                                    setDetailsOpen(true);
-                                  }}
-                                >
-                                  View Permissions & Scopes
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    const nextStatus = staff.status === "Active" ? "Suspended" : "Active";
-                                    handleToggleStatus(staff.id, nextStatus);
-                                  }}
-                                  className={staff.status === "Active" ? "text-destructive" : "text-emerald-600"}
-                                >
-                                  {staff.status === "Active" ? "Suspend Account" : "Reactivate Account"}
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="stf-phone">Téléphone</Label>
+                  <Input
+                    id="stf-phone"
+                    placeholder="+225 07 00 00 00 00"
+                    value={form.phone}
+                    onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="stf-dept">Service</Label>
+                  <Input
+                    id="stf-dept"
+                    value={form.department}
+                    onChange={(e) => setForm((p) => ({ ...p, department: e.target.value }))}
+                  />
+                </div>
               </div>
-            </CardContent>
-          </Card>
-        </>
-      )}
-
-      {/* Modals */}
-      <StaffDetailsDialog
-        staff={selectedStaff}
-        open={detailsOpen}
-        onOpenChange={setDetailsOpen}
-        onToggleStatus={handleToggleStatus}
-      />
+              <div className="space-y-1.5 border-t pt-3">
+                <Label htmlFor="stf-role">Rôle</Label>
+                <Select value={form.roleId} onValueChange={(v) => setForm((p) => ({ ...p, roleId: v }))}>
+                  <SelectTrigger id="stf-role">
+                    <SelectValue placeholder="Sélectionner un rôle" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {roles.map((r) => (
+                      <SelectItem key={r.id} value={r.id}>
+                        {r.roleName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                Annuler
+              </Button>
+              <Button type="submit">Enregistrer</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

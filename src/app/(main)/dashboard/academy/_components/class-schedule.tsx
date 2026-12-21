@@ -8,11 +8,13 @@ import { ArrowRight, Loader2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import type { AttendanceSessionItem } from "../../attendance/_components/data";
 import { fetchSessions } from "./academy.api";
 
 export function ClassSchedule() {
+  const { t } = useTranslation();
   const [sessions, setSessions] = React.useState<AttendanceSessionItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
 
@@ -53,10 +55,10 @@ export function ClassSchedule() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <CardTitle className="text-sm font-medium">Live Training & Class Schedule</CardTitle>
+        <CardTitle className="font-medium text-sm">{t("academy.classSchedule.title")}</CardTitle>
         <CardAction className="flex items-center gap-1 text-muted-foreground text-xs">
           <Link href="/dashboard/attendance" className="flex items-center gap-1 hover:text-foreground">
-            View All ({sessions.length}) <ArrowRight className="size-3.5" />
+            {t("common.view")} ({sessions.length}) <ArrowRight className="size-3.5" />
           </Link>
         </CardAction>
       </CardHeader>
@@ -66,9 +68,7 @@ export function ClassSchedule() {
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
           </div>
         ) : sessions.length === 0 ? (
-          <div className="py-8 text-center text-muted-foreground text-xs">
-            No training sessions currently scheduled in database.
-          </div>
+          <div className="py-8 text-center text-muted-foreground text-xs">{t("academy.classSchedule.empty")}</div>
         ) : (
           <div className="flex flex-col divide-y divide-border">
             {sessions.slice(0, 5).map((session) => (

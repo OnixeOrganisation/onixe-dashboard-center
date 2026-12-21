@@ -129,11 +129,16 @@ export function ImportStudentsDialog({ onStudentsImported }: ImportStudentsDialo
         status: "Active",
       }));
 
-      const createdStudents = await createBulkStudentsApi(payloads);
+      const bulkResult = await createBulkStudentsApi(payloads);
+      const createdStudents = Array.isArray(bulkResult) ? bulkResult : (bulkResult.students ?? []);
+      const skippedCount = Array.isArray(bulkResult) ? 0 : (bulkResult.skippedCount ?? 0);
       onStudentsImported(createdStudents);
 
       toast.success("Importation réussie", {
-        description: `${createdStudents.length} apprenants ont été inscrits avec succès dans le registre.`,
+        description:
+          skippedCount > 0
+            ? `${createdStudents.length} apprenant(s) inscrit(s), ${skippedCount} ignoré(s).`
+            : `${createdStudents.length} apprenants ont été inscrits avec succès dans le registre.`,
       });
       setOpen(false);
       resetState();

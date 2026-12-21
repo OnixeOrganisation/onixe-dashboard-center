@@ -4,6 +4,7 @@ import type { Role } from "./roles-table/data";
 
 export interface CustomRoleResponse {
   id: string;
+  code?: string;
   roleName: string;
   description: string;
   permissions: string[];
@@ -15,16 +16,21 @@ export interface CustomRoleResponse {
   status?: "Active" | "Needs review";
 }
 
-export async function fetchRoles(): Promise<Role[]> {
+export async function fetchRolesRaw(): Promise<CustomRoleResponse[]> {
   const res = await apiClient<CustomRoleResponse[]>("centre/roles");
-  return (res.data || []).map((r) => ({
+  return res.data ?? [];
+}
+
+export async function fetchRoles(): Promise<Role[]> {
+  const raw = await fetchRolesRaw();
+  return raw.map((r) => ({
     role: r.roleName,
-    group: r.group || "Custom roles",
+    group: r.group || "Custom",
     accessLevel: r.accessLevel || "Scoped",
     users: r.users || 0,
     permissionSets: r.permissions.map((p) => p.replace("MANAGE_", "").replace("VIEW_", "")),
-    lastReview: r.lastReview || "May 2026",
-    owner: r.owner || "System",
+    lastReview: r.lastReview || "",
+    owner: r.owner || "Direction",
     status: r.status || "Active",
   }));
 }
@@ -33,10 +39,26 @@ export async function createRoleApi(data: {
   roleName: string;
   description: string;
   permissions: string[];
-}): Promise<any> {
-  const res = await apiClient("centre/roles", {
+  accessLevel?: string;
+}): Promise<CustomRoleResponse> {
+  const res = await apiClient<CustomRoleResponse>("centre/roles", {
     method: "POST",
     body: JSON.stringify(data),
+  });
+  return res.data;
+}
+
+export async function updateRolePermissionsApi(id: string, permissions: string[]): Promise<CustomRoleResponse> {
+  const res = await apiClient<CustomRoleResponse>(`centre/roles/${id}/permissions`, {
+    method: "PUT",
+    body: JSON.stringify({ permissions }),
+  });
+  return res.data;
+}
+
+export async function deleteRoleApi(id: string): Promise<{ id: string; deleted: boolean }> {
+  const res = await apiClient<{ id: string; deleted: boolean }>(`centre/roles/${id}`, {
+    method: "DELETE",
   });
   return res.data;
 }

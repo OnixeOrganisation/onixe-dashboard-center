@@ -16,39 +16,25 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
 import { APP_CONFIG } from "@/config/app-config";
-import { rootUser } from "@/data/users";
+import { getStoredAuthUser, type StoredAuthUser } from "@/lib/storage/session-storage";
 import { sidebarItems } from "@/navigation/sidebar/sidebar-items";
 import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 
-import { CampusSwitcher } from "./campus-switcher";
+import { CenterSwitcher } from "./center-switcher";
 import { NavMain } from "./nav-main";
 import { NavUser } from "./nav-user";
-// import { SupportCard } from "./support-card";
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
-  const [authUser, setAuthUser] = React.useState(rootUser);
+  const [authUser, setAuthUser] = React.useState<StoredAuthUser | null>(null);
+  const [isLoaded, setIsLoaded] = React.useState(false);
 
   React.useEffect(() => {
-    try {
-      const raw = localStorage.getItem("onixe_auth_user");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed?.email) {
-          setAuthUser({
-            id: parsed.id || "usr_current",
-            name: parsed.name || "Administrateur",
-            username: parsed.name || "admin",
-            email: parsed.email,
-            avatar: parsed.avatar || "",
-            role: parsed.role || "TENANT_ADMIN",
-          });
-        }
-      }
-    } catch {
-      // Fallback to rootUser
-    }
+    setAuthUser(getStoredAuthUser());
+    setIsLoaded(true);
   }, []);
+
   const { sidebarVariant, sidebarCollapsible, isSynced } = usePreferencesStore(
     useShallow((s) => ({
       sidebarVariant: s.values.sidebar_variant,
@@ -80,14 +66,29 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <CampusSwitcher />
+        <CenterSwitcher />
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={sidebarItems} />
       </SidebarContent>
       <SidebarFooter>
-        {/* <SupportCard /> */}
-        <NavUser user={authUser} />
+        {isLoaded && authUser ? (
+          <NavUser
+            user={{
+              name: authUser.name,
+              email: authUser.email,
+              avatar: authUser.avatar || "",
+            }}
+          />
+        ) : (
+          <div className="flex items-center gap-2 px-2 py-1.5">
+            <Skeleton className="size-8 rounded-lg" />
+            <div className="flex flex-1 flex-col gap-1">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-2.5 w-32" />
+            </div>
+          </div>
+        )}
       </SidebarFooter>
     </Sidebar>
   );

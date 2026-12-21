@@ -10,12 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import type { EligibleStudentItem, RetakeSessionItem } from "./data";
 import { fetchEligibleStudents, fetchRetakeSessions } from "./remediation.api";
 import { ScheduleRetakeDialog } from "./schedule-retake-dialog";
 
 export function RemediationList() {
+  const { t } = useTranslation();
   const [students, setStudents] = React.useState<EligibleStudentItem[]>([]);
   const [sessions, setSessions] = React.useState<RetakeSessionItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -39,15 +41,19 @@ export function RemediationList() {
   }, []);
 
   React.useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   const handleAddRetake = (newSession: RetakeSessionItem) => {
     setSessions((prev) => [newSession, ...prev]);
     // Refresh students status
-    fetchEligibleStudents().then((res) => {
-      if (res) setStudents(res);
-    });
+    fetchEligibleStudents()
+      .then((res) => {
+        if (res) setStudents(res);
+      })
+      .catch((err) => {
+        console.error("[ERROR] Failed to refresh eligible students:", err);
+      });
   };
 
   const handleAssignToSession = (studentId: string) => {
@@ -90,11 +96,8 @@ export function RemediationList() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-2xl tracking-tight">Remediation & Retake Examinations</h1>
-          <p className="text-muted-foreground text-sm">
-            Live database detection of learners with grades below 10/20, ECTS recovery tracking, and retake jury
-            sessions.
-          </p>
+          <h1 className="font-bold text-2xl tracking-tight">{t("remediation.title")}</h1>
+          <p className="text-muted-foreground text-sm">{t("remediation.subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" className="gap-2" onClick={loadData} disabled={isLoading}>

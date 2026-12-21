@@ -8,11 +8,13 @@ import { ArrowRight, Calendar, Loader2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import type { ExamItem } from "../../gradebook/_components/data";
 import { fetchExams } from "../../gradebook/_components/gradebook.api";
 
 export function UpcomingEvents() {
+  const { t } = useTranslation();
   const [exams, setExams] = React.useState<ExamItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
 
@@ -37,10 +39,10 @@ export function UpcomingEvents() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <CardTitle className="text-sm font-medium">Academic Calendar & Evaluations</CardTitle>
+        <CardTitle className="font-medium text-sm">{t("academy.upcomingEvents.title")}</CardTitle>
         <CardAction className="flex items-center gap-1 text-muted-foreground text-xs">
           <Link href="/dashboard/gradebook" className="flex items-center gap-1 hover:text-foreground">
-            Gradebook <ArrowRight className="size-3.5" />
+            {t("common.view")} <ArrowRight className="size-3.5" />
           </Link>
         </CardAction>
       </CardHeader>
@@ -50,9 +52,7 @@ export function UpcomingEvents() {
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
           </div>
         ) : exams.length === 0 ? (
-          <div className="py-6 text-center text-muted-foreground text-xs">
-            No upcoming academic exams scheduled in database.
-          </div>
+          <div className="py-6 text-center text-muted-foreground text-xs">{t("academy.upcomingEvents.empty")}</div>
         ) : (
           exams.slice(0, 5).map((exam) => (
             <div key={exam.id} className="flex items-center justify-between gap-4">

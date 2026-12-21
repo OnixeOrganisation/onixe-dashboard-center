@@ -1,3 +1,7 @@
+import { toast } from "sonner";
+
+import { clearAuthSession, getActiveTenantId, getAuthToken } from "@/lib/storage/session-storage";
+
 const getBaseUrl = (): string => {
   if (process.env.NEXT_PUBLIC_API_CENTRE_URL) {
     return process.env.NEXT_PUBLIC_API_CENTRE_URL;
@@ -9,14 +13,6 @@ const getBaseUrl = (): string => {
     }
   }
   return "https://api-center.onixe.app";
-};
-
-const getActiveTenantId = (): string => {
-  if (typeof window !== "undefined") {
-    const stored = localStorage.getItem("onixe_tenant_id");
-    if (stored) return stored;
-  }
-  return process.env.NEXT_PUBLIC_DEFAULT_TENANT_ID || "tenant_inphb";
 };
 
 export interface ApiResponse<T> {
@@ -35,27 +31,58 @@ export class ApiError extends Error {
   }
 }
 
+let isRedirectingToLogin = false;
+
+function handleUnauthorized(): void {
+  if (typeof window === "undefined") return;
+  clearAuthSession();
+  if (!isRedirectingToLogin && !window.location.pathname.startsWith("/auth/")) {
+    isRedirectingToLogin = true;
+    toast.error("Session expiree", {
+      description: "Veuillez vous reconnecter pour continuer.",
+    });
+    window.location.replace("/auth/login");
+  }
+}
+
 export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {},
   tenantId?: string,
 ): Promise<ApiResponse<T>> {
+  const normalizedEndpoint = endpoint.replace(/^\//, "");
+  const isPublicAuthEndpoint = normalizedEndpoint.startsWith("auth/");
   const baseUrl = getBaseUrl();
-  const url = `${baseUrl}/${endpoint.replace(/^\//, "")}`;
+  const url = `${baseUrl}/${normalizedEndpoint}`;
+
   const resolvedTenantId = tenantId ?? getActiveTenantId();
+  if (!isPublicAuthEndpoint && !resolvedTenantId && typeof window !== "undefined") {
+    handleUnauthorized();
+    throw new ApiError("Tenant non identifie. Veuillez vous reconnecter.", 401);
+  }
 
   const headers = new Headers(options.headers || {});
-  if (!headers.has("Content-Type")) {
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  if (!isFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  if (!headers.has("X-Tenant-ID")) {
+  if (resolvedTenantId && !headers.has("X-Tenant-ID")) {
     headers.set("X-Tenant-ID", resolvedTenantId);
+  }
+  const token = getAuthToken();
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
   }
 
   const response = await fetch(url, {
     ...options,
     headers,
   });
+
+  if (response.status === 401 && !isPublicAuthEndpoint) {
+    handleUnauthorized();
+    throw new ApiError("Session expiree. Veuillez vous reconnecter.", 401);
+  }
 
   if (!response.ok) {
     let errorMessage = `HTTP Error ${response.status}: ${response.statusText}`;

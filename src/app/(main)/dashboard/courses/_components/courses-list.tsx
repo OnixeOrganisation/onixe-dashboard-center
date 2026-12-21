@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import { CourseModulesDialog } from "./course-modules-dialog";
 import { type CreateCoursePayload, createCourseApi, fetchCourses, updateCourseModulesApi } from "./courses.api";
@@ -25,6 +26,7 @@ import { CreateCourseDialog } from "./create-course-dialog";
 import { COURSE_DEPARTMENTS, type CourseItem, type CourseModuleItem } from "./data";
 
 export function CoursesList() {
+  const { t } = useTranslation();
   const [courses, setCourses] = React.useState<CourseItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
@@ -116,10 +118,8 @@ export function CoursesList() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-2xl tracking-tight">Curriculum & Course Catalog</h1>
-          <p className="text-muted-foreground text-sm">
-            Manage institutional courses, ECTS credits, syllabus modules, teaching hours, and cohorts.
-          </p>
+          <h1 className="font-bold text-2xl tracking-tight">{t("courses.title")}</h1>
+          <p className="text-muted-foreground text-sm">{t("courses.subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -130,7 +130,7 @@ export function CoursesList() {
             className="gap-2"
           >
             <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-            Refresh
+            {t("courses.refresh")}
           </Button>
           <CreateCourseDialog onAddCourse={handleAddCourse} />
         </div>
@@ -140,40 +140,46 @@ export function CoursesList() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="p-4">
           <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">Total Courses</span>
+            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              {t("courses.kpiTotal")}
+            </span>
             <BookOpen className="size-4 text-primary" />
           </div>
           <div className="mt-2 font-bold text-2xl tracking-tight">{totalCourses}</div>
-          <div className="mt-1 text-muted-foreground text-xs">Catalog curriculum units</div>
+          <div className="mt-1 text-muted-foreground text-xs">{t("courses.kpiTotalDesc")}</div>
         </Card>
 
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-              Total ECTS Credits
+              {t("courses.kpiEcts")}
             </span>
             <Award className="size-4 text-amber-500" />
           </div>
           <div className="mt-2 font-bold text-2xl tracking-tight">{totalEcts} ECTS</div>
-          <div className="mt-1 text-muted-foreground text-xs">Cumulated European credits</div>
+          <div className="mt-1 text-muted-foreground text-xs">{t("courses.kpiEctsDesc")}</div>
         </Card>
 
         <Card className="p-4">
           <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">Total Hours</span>
+            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              {t("courses.kpiHours")}
+            </span>
             <Clock className="size-4 text-blue-500" />
           </div>
           <div className="mt-2 font-bold text-2xl tracking-tight">{totalHours}h</div>
-          <div className="mt-1 text-muted-foreground text-xs">Lectures, Labs & Tutorials</div>
+          <div className="mt-1 text-muted-foreground text-xs">{t("courses.kpiHoursDesc")}</div>
         </Card>
 
         <Card className="p-4">
           <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">Syllabus Modules</span>
+            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              {t("courses.kpiModules")}
+            </span>
             <Layers className="size-4 text-purple-500" />
           </div>
           <div className="mt-2 font-bold text-2xl tracking-tight">{totalModules}</div>
-          <div className="mt-1 text-muted-foreground text-xs">Structured pedagogical units</div>
+          <div className="mt-1 text-muted-foreground text-xs">{t("courses.kpiModulesDesc")}</div>
         </Card>
       </div>
 
@@ -181,12 +187,12 @@ export function CoursesList() {
       <Card>
         <CardHeader className="p-4 pb-3 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="text-lg">Course Inventory</CardTitle>
+            <CardTitle className="text-lg">{t("courses.inventoryTitle")}</CardTitle>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[220px]">
                 <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search courses, codes..."
+                  placeholder={t("courses.searchPlaceholder")}
                   className="h-9 pl-8 text-xs"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}

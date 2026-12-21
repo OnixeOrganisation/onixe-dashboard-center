@@ -4,7 +4,7 @@ import type { ParentItem } from "./data";
 
 export async function fetchParents(): Promise<ParentItem[]> {
   const res = await apiClient<ParentItem[]>("centre/parents");
-  return res.data;
+  return res.data ?? [];
 }
 
 export async function registerParentApi(data: {
@@ -21,10 +21,26 @@ export async function registerParentApi(data: {
   return res.data;
 }
 
-export async function linkStudentApi(parentId: string, studentIds: string[]): Promise<ParentItem> {
+export async function deleteParentApi(id: string): Promise<{ id: string; deleted: boolean }> {
+  const res = await apiClient<{ id: string; deleted: boolean }>(`centre/parents/${id}`, {
+    method: "DELETE",
+  });
+  return res.data;
+}
+
+export async function linkStudentsToParentApi(parentId: string, studentIds: string[]): Promise<ParentItem> {
   const res = await apiClient<ParentItem>(`centre/parents/${parentId}/link-students`, {
     method: "POST",
     body: JSON.stringify({ studentIds }),
+  });
+  return res.data;
+}
+
+export const linkStudentApi = linkStudentsToParentApi;
+
+export async function unlinkStudentFromParentApi(parentId: string, studentId: string): Promise<ParentItem> {
+  const res = await apiClient<ParentItem>(`centre/parents/${parentId}/unlink-student/${studentId}`, {
+    method: "DELETE",
   });
   return res.data;
 }

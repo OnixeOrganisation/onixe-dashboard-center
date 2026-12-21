@@ -16,6 +16,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import { fetchCohorts } from "../../cohorts/_components/cohorts.api";
 
@@ -60,6 +61,7 @@ function AssignmentDotPattern({ color, id }: { color: string; id: string }) {
 }
 
 export function AssignmentStatus() {
+  const { t } = useTranslation();
   const [chartData, setChartData] = React.useState<any[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
 
@@ -95,10 +97,10 @@ export function AssignmentStatus() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <CardTitle className="text-sm font-medium">Cohort Syllabus Progression</CardTitle>
+        <CardTitle className="font-medium text-sm">{t("academy.assignmentStatus.title")}</CardTitle>
         <CardAction className="flex items-center gap-1 text-muted-foreground text-xs">
           <Link href="/dashboard/cohorts" className="flex items-center gap-1 hover:text-foreground">
-            Manage Cohorts <ArrowRight className="size-3.5" />
+            {t("common.view")} <ArrowRight className="size-3.5" />
           </Link>
         </CardAction>
       </CardHeader>
@@ -109,7 +111,7 @@ export function AssignmentStatus() {
           </div>
         ) : chartData.length === 0 ? (
           <div className="flex h-70 items-center justify-center text-muted-foreground text-xs">
-            No cohort progression data available in database.
+            {t("academy.assignmentStatus.description")}
           </div>
         ) : (
           <ChartContainer config={chartConfig} className="h-70 w-full">

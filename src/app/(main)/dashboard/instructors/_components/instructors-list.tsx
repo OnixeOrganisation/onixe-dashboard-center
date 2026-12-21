@@ -2,63 +2,85 @@
 
 import * as React from "react";
 
-import { CheckCircle2, Clock, GraduationCap, Loader2, MoreHorizontal, RefreshCw, Search, Star } from "lucide-react";
+import Link from "next/link";
+
+import { ArrowRight, Loader2, Plus, RefreshCw, Search, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-
-import { AssignCourseDialog } from "./assign-course-dialog";
-import { CreateInstructorDialog } from "./create-instructor-dialog";
-import { DEPARTMENTS, type InstructorItem } from "./data";
-import { InstructorDetailsDialog } from "./instructor-details-dialog";
 import {
-  type CreateInstructorPayload,
-  createInstructorApi,
-  fetchInstructors,
-  updateInstructorCoursesApi,
-  updateInstructorStatusApi,
-} from "./instructors.api";
+  type FiliereItem,
+  fetchFilieres,
+  fetchSpecialties,
+  fetchStructuredModules,
+  type SpecialtyItem,
+  type StructuredModuleItem,
+} from "@/lib/api/academic-structure.api";
+import { useTranslation } from "@/lib/i18n/i18n-context";
+
+import { fetchCohorts } from "../../cohorts/_components/cohorts.api";
+import type { CohortItem } from "../../cohorts/_components/data";
+import type { InstructorItem } from "./data";
+import { createInstructorApi, fetchInstructors } from "./instructors.api";
+
+const CONTRACT_LABELS: Record<string, string> = {
+  full_time: "Temps plein",
+  part_time: "Temps partiel",
+  remote: "À distance",
+};
 
 export function InstructorsList() {
+  const { t } = useTranslation();
   const [instructors, setInstructors] = React.useState<InstructorItem[]>([]);
+  const [modules, setModules] = React.useState<StructuredModuleItem[]>([]);
+  const [specialties, setSpecialties] = React.useState<SpecialtyItem[]>([]);
+  const [filieres, setFilieres] = React.useState<FiliereItem[]>([]);
+  const [cohorts, setCohorts] = React.useState<CohortItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
-  const [searchQuery, setSearchQuery] = React.useState("");
-  const [departmentFilter, setDepartmentFilter] = React.useState<string>("all");
-  const [statusFilter, setStatusFilter] = React.useState<string>("all");
 
-  const [selectedInstructor, setSelectedInstructor] = React.useState<InstructorItem | null>(null);
-  const [detailsOpen, setDetailsOpen] = React.useState(false);
+  const [search, setSearch] = React.useState("");
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const [form, setForm] = React.useState({
+    name: "",
+    email: "",
+    phone: "",
+    contractType: "full_time" as "full_time" | "part_time" | "remote",
+    assignType: "module" as "module" | "specialty" | "filiere",
+    assignTargetId: "",
+    assignCohortId: "",
+  });
 
-  const [assigningInstructor, setAssigningInstructor] = React.useState<InstructorItem | null>(null);
-  const [assignOpen, setAssignOpen] = React.useState(false);
-
-  const loadData = React.useCallback(async (showToast = false) => {
+  const loadData = React.useCallback(async () => {
     try {
-      const data = await fetchInstructors();
-      setInstructors(Array.isArray(data) ? data : []);
-      if (showToast) {
-        toast.success("Enseignants synchronisés", {
-          description: "Annuaire du corps professoral mis à jour depuis le serveur NestJS.",
-        });
-      }
+      const [insts, mods, specs, fils, cohs] = await Promise.all([
+        fetchInstructors(),
+        fetchStructuredModules().catch(() => []),
+        fetchSpecialties().catch(() => []),
+        fetchFilieres().catch(() => []),
+        fetchCohorts().catch(() => []),
+      ]);
+      setInstructors(Array.isArray(insts) ? insts : []);
+      setModules(Array.isArray(mods) ? mods : []);
+      setSpecialties(Array.isArray(specs) ? specs : []);
+      setFilieres(Array.isArray(fils) ? fils : []);
+      setCohorts(Array.isArray(cohs) ? cohs : []);
     } catch (err) {
-      toast.error("Impossible de charger les enseignants", {
+      toast.error("Impossible de charger les formateurs", {
         description: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -71,382 +93,311 @@ export function InstructorsList() {
     void loadData();
   }, [loadData]);
 
-  const handleAddInstructor = async (payload: CreateInstructorPayload): Promise<boolean> => {
-    try {
-      const newInstructor = await createInstructorApi(payload);
-      setInstructors((prev) => [newInstructor, ...prev]);
-      toast.success("Enseignant ajouté avec succès", {
-        description: `${newInstructor.name} a été enregistré dans le département ${newInstructor.department}.`,
-      });
-      return true;
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Erreur lors de l'enregistrement de l'enseignant.";
-      toast.error("Échec de création", {
-        description: message,
-      });
-      return false;
-    }
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    await loadData();
   };
 
-  const handleUpdateCourses = async (
-    id: string,
-    courses: string[],
-    cohorts: string[],
-    weeklyHours: number,
-  ): Promise<boolean> => {
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.email.trim()) return;
+    const targetLabel =
+      form.assignType === "module"
+        ? modules.find((m) => m.id === form.assignTargetId)?.title
+        : form.assignType === "specialty"
+          ? specialties.find((s) => s.id === form.assignTargetId)?.name
+          : filieres.find((f) => f.id === form.assignTargetId)?.name;
+
     try {
-      const updated = await updateInstructorCoursesApi(id, courses, cohorts, weeklyHours);
-      setInstructors((prev) => prev.map((inst) => (inst.id === id ? updated : inst)));
-      toast.success("Affectations mises à jour", {
-        description: `Cours et promotions mis à jour pour ${updated.name}.`,
+      const created = await createInstructorApi({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim() || undefined,
+        department: form.assignType === "filiere" && targetLabel ? targetLabel : "Pédagogie",
+        maxWeeklyHours: form.contractType === "part_time" ? 12 : 24,
+        status: form.contractType === "part_time" ? "Adjunct" : "Full-Time",
+        initialCourse: targetLabel || undefined,
+        specialization: targetLabel || undefined,
       });
-      return true;
+      setInstructors((prev) => [created, ...prev]);
+      setCreateOpen(false);
+      setForm({
+        name: "",
+        email: "",
+        phone: "",
+        contractType: "full_time",
+        assignType: "module",
+        assignTargetId: "",
+        assignCohortId: "",
+      });
+      toast.success("Formateur ajouté");
     } catch (err) {
-      toast.error("Erreur de mise à jour des affectations", {
-        description: err instanceof Error ? err.message : String(err),
-      });
-      return false;
+      toast.error(err instanceof Error ? err.message : String(err));
     }
   };
 
-  const handleToggleStatus = async (id: string, newStatus: InstructorItem["status"]) => {
-    try {
-      const updated = await updateInstructorStatusApi(id, newStatus);
-      setInstructors((prev) => prev.map((inst) => (inst.id === id ? updated : inst)));
-      toast.success("Statut mis à jour", {
-        description: `${updated.name} est maintenant ${newStatus}.`,
-      });
-    } catch (err) {
-      toast.error("Erreur lors du changement de statut", {
-        description: err instanceof Error ? err.message : String(err),
-      });
-    }
-  };
-
-  const filteredInstructors = instructors.filter((inst) => {
-    const matchesSearch =
-      inst.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inst.matricule.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inst.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inst.specialization.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inst.assignedCourses.some((c) => c.toLowerCase().includes(searchQuery.toLowerCase()));
-
-    const matchesDept = departmentFilter === "all" || inst.department === departmentFilter;
-    const matchesStatus = statusFilter === "all" || inst.status === statusFilter;
-
-    return matchesSearch && matchesDept && matchesStatus;
+  const filtered = instructors.filter((i) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return `${i.name} ${i.email} ${i.phone || ""} ${i.specialization || ""}`.toLowerCase().includes(q);
   });
-
-  const totalFaculty = instructors.length;
-  const fullTimeFaculty = instructors.filter((i) => i.status === "Full-Time").length;
-  const avgRating = (instructors.reduce((acc, curr) => acc + curr.rating, 0) / (totalFaculty || 1)).toFixed(1);
-  const totalTeachingHours = instructors.reduce((acc, curr) => acc + curr.weeklyHours, 0);
-
-  const getStatusBadgeClass = (status: InstructorItem["status"]) => {
-    if (status === "Full-Time") {
-      return "border-emerald-600/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
-    }
-    if (status === "Adjunct") {
-      return "border-sky-600/30 bg-sky-500/10 text-sky-600 dark:text-sky-400";
-    }
-    if (status === "On Leave") {
-      return "border-amber-600/30 bg-amber-500/10 text-amber-600 dark:text-amber-400";
-    }
-    return "border-destructive/30 bg-destructive/10 text-destructive";
-  };
-
-  const renderTableRows = () => {
-    if (isLoading) {
-      return (
-        <TableRow>
-          <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
-            <div className="flex items-center justify-center gap-2">
-              <Loader2 className="size-4 animate-spin text-primary" />
-              <span>Loading instructors from gateway...</span>
-            </div>
-          </TableCell>
-        </TableRow>
-      );
-    }
-
-    if (filteredInstructors.length === 0) {
-      return (
-        <TableRow>
-          <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
-            No instructors found matching criteria.
-          </TableCell>
-        </TableRow>
-      );
-    }
-
-    return filteredInstructors.map((inst) => {
-      const workloadPercent = Math.min(Math.round((inst.weeklyHours / inst.maxWeeklyHours) * 100), 100);
-      return (
-        <TableRow key={inst.id}>
-          <TableCell>
-            <div className="flex items-center gap-3">
-              <Avatar className="size-9">
-                {inst.avatar && <AvatarImage src={inst.avatar} alt={inst.name} />}
-                <AvatarFallback className="font-semibold text-xs">{inst.name.slice(0, 2).toUpperCase()}</AvatarFallback>
-              </Avatar>
-              <div className="grid gap-0.5">
-                <span className="font-semibold text-sm leading-none">{inst.name}</span>
-                <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
-                  <span className="font-mono text-[11px]">{inst.matricule}</span>
-                  <span>•</span>
-                  <span className="max-w-[140px] truncate">{inst.email}</span>
-                </div>
-              </div>
-            </div>
-          </TableCell>
-
-          <TableCell>
-            <div className="grid gap-0.5">
-              <span className="font-medium text-foreground text-xs">{inst.department}</span>
-              <span className="text-[11px] text-muted-foreground">{inst.specialization}</span>
-            </div>
-          </TableCell>
-
-          <TableCell>
-            <div className="flex flex-wrap gap-1">
-              {inst.assignedCourses.slice(0, 2).map((c) => (
-                <Badge key={c} variant="secondary" className="px-1.5 py-0 text-[11px]">
-                  {c}
-                </Badge>
-              ))}
-              {inst.assignedCourses.length > 2 && (
-                <Badge variant="outline" className="px-1.5 py-0 text-[11px] text-muted-foreground">
-                  +{inst.assignedCourses.length - 2}
-                </Badge>
-              )}
-              {inst.assignedCourses.length === 0 && <span className="text-muted-foreground text-xs italic">None</span>}
-            </div>
-          </TableCell>
-
-          <TableCell>
-            <div className="space-y-1">
-              <div className="flex justify-between text-[11px]">
-                <span className="text-muted-foreground">
-                  {inst.weeklyHours}h / {inst.maxWeeklyHours}h
-                </span>
-                <span className="font-medium">{workloadPercent}%</span>
-              </div>
-              <Progress value={workloadPercent} className="h-1.5" />
-            </div>
-          </TableCell>
-
-          <TableCell className="text-center">
-            <div className="inline-flex items-center gap-1 font-semibold text-foreground text-xs">
-              <Star className="size-3.5 fill-amber-400 text-amber-500" />
-              {inst.rating.toFixed(1)}
-            </div>
-          </TableCell>
-
-          <TableCell>
-            <Badge variant="secondary" className={getStatusBadgeClass(inst.status)}>
-              {inst.status}
-            </Badge>
-          </TableCell>
-
-          <TableCell className="text-right">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-8">
-                  <MoreHorizontal className="size-4" />
-                  <span className="sr-only">Open actions</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                <DropdownMenuItem
-                  onClick={() => {
-                    setSelectedInstructor(inst);
-                    setDetailsOpen(true);
-                  }}
-                >
-                  View Profile & Telemetry
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => {
-                    setAssigningInstructor(inst);
-                    setAssignOpen(true);
-                  }}
-                >
-                  Assign Courses & Classes
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => {
-                    const nextStatus = inst.status === "Inactive" ? "Full-Time" : "Inactive";
-                    void handleToggleStatus(inst.id, nextStatus);
-                  }}
-                  className={inst.status === "Inactive" ? "text-emerald-600" : "text-destructive"}
-                >
-                  {inst.status === "Inactive" ? "Reactivate Instructor" : "Deactivate Profile"}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </TableCell>
-        </TableRow>
-      );
-    });
-  };
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-2xl tracking-tight">Faculty & Instructors</h1>
-          <p className="text-muted-foreground text-sm">
-            Manage teaching faculty, course assignments, weekly workloads, and pedagogical telemetry.
-          </p>
+          <h1 className="font-bold text-2xl tracking-tight">{t("instructorsUi.title")}</h1>
+          <p className="text-muted-foreground text-sm">{t("instructorsUi.subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2"
-            disabled={isRefreshing || isLoading}
-            onClick={() => {
-              setIsRefreshing(true);
-              void loadData(true);
-            }}
-          >
-            <RefreshCw className={`size-4 ${isRefreshing ? "animate-spin" : ""}`} />
-            Refresh
+          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing} className="gap-1.5">
+            <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+            {t("shared.refresh")}
           </Button>
-          <CreateInstructorDialog onAddInstructor={handleAddInstructor} />
+          <Button size="sm" onClick={() => setCreateOpen(true)} className="gap-1.5">
+            <Plus className="size-4" />
+            {t("instructorsUi.addInstructor")}
+          </Button>
         </div>
       </div>
 
-      {/* KPI Metrics */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">Total Faculty</span>
-            <GraduationCap className="size-4 text-primary" />
-          </div>
-          <div className="mt-2 font-bold text-2xl tracking-tight">{totalFaculty}</div>
-          <div className="mt-1 text-muted-foreground text-xs">{fullTimeFaculty} permanent / full-time</div>
-        </Card>
-
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-              Weekly Teaching Load
-            </span>
-            <Clock className="size-4 text-sky-500" />
-          </div>
-          <div className="mt-2 font-bold text-2xl tracking-tight">{totalTeachingHours}h</div>
-          <div className="mt-1 text-muted-foreground text-xs">Total scheduled classroom hours</div>
-        </Card>
-
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-              Avg Pedagogical Score
-            </span>
-            <Star className="size-4 fill-amber-400 text-amber-500" />
-          </div>
-          <div className="mt-2 font-bold text-2xl tracking-tight">{avgRating} / 5.0</div>
-          <div className="mt-1 text-muted-foreground text-xs">Student course evaluations</div>
-        </Card>
-
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">Active Status</span>
-            <CheckCircle2 className="size-4 text-emerald-500" />
-          </div>
-          <div className="mt-2 font-bold text-2xl tracking-tight">
-            {totalFaculty ? Math.round((fullTimeFaculty / totalFaculty) * 100) : 0}%
-          </div>
-          <div className="mt-1 text-muted-foreground text-xs">Capacity utilization rate</div>
-        </Card>
-      </div>
-
-      {/* Main Content Card */}
       <Card>
-        <CardHeader className="pb-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="text-base">Faculty Directory</CardTitle>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-full sm:w-64">
-                <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search faculty, matricule, course..."
-                  className="pl-8"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-
-              <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Department" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Departments</SelectItem>
-                  {DEPARTMENTS.map((dept) => (
-                    <SelectItem key={dept} value={dept}>
-                      {dept}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[140px]">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="Full-Time">Full-Time</SelectItem>
-                  <SelectItem value="Adjunct">Adjunct</SelectItem>
-                  <SelectItem value="On Leave">On Leave</SelectItem>
-                  <SelectItem value="Inactive">Inactive</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <CardTitle className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+            {t("instructorsUi.kpiTotal")}
+          </CardTitle>
+          <UserCheck className="size-4 text-primary" />
         </CardHeader>
-
         <CardContent>
-          <div className="rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Instructor</TableHead>
-                  <TableHead>Department & Focus</TableHead>
-                  <TableHead>Assigned Courses</TableHead>
-                  <TableHead className="w-[160px]">Workload (Weekly)</TableHead>
-                  <TableHead className="text-center">Score</TableHead>
-                  <TableHead className="w-[120px]">Status</TableHead>
-                  <TableHead className="w-[80px] text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>{renderTableRows()}</TableBody>
-            </Table>
-          </div>
+          <div className="font-bold text-2xl">{instructors.length}</div>
         </CardContent>
       </Card>
 
-      {/* Modals */}
-      <InstructorDetailsDialog
-        instructor={selectedInstructor}
-        open={detailsOpen}
-        onOpenChange={setDetailsOpen}
-        onToggleStatus={(id, status) => {
-          void handleToggleStatus(id, status);
-        }}
-      />
+      <div className="relative max-w-sm">
+        <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+        <Input
+          placeholder="Rechercher un formateur..."
+          className="h-9 pl-8 text-xs"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
 
-      <AssignCourseDialog
-        instructor={assigningInstructor}
-        open={assignOpen}
-        onOpenChange={setAssignOpen}
-        onUpdateCourses={handleUpdateCourses}
-      />
+      <Card>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="flex h-48 items-center justify-center gap-2 text-muted-foreground text-sm">
+              <Loader2 className="size-4 animate-spin" />
+              Chargement des formateurs...
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nom</TableHead>
+                  <TableHead>Contact</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Contrat</TableHead>
+                  <TableHead>Assignations</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="py-10 text-center text-muted-foreground text-xs">
+                      Aucun formateur enregistré.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filtered.map((inst) => (
+                    <TableRow key={inst.id}>
+                      <TableCell className="font-semibold text-sm">{inst.name}</TableCell>
+                      <TableCell className="text-xs">{inst.phone || "—"}</TableCell>
+                      <TableCell className="text-xs">{inst.email}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-[11px]">
+                          {inst.status === "Adjunct" ? CONTRACT_LABELS.part_time : CONTRACT_LABELS.full_time}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <div className="flex flex-wrap gap-1">
+                          {inst.assignedCourses?.length ? (
+                            inst.assignedCourses.map((c) => (
+                              <Badge key={c} variant="secondary" className="text-[10px]">
+                                {c}
+                              </Badge>
+                            ))
+                          ) : (
+                            <span className="text-muted-foreground">{inst.specialization || "—"}</span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button asChild size="sm" variant="outline" className="h-7 gap-1 text-xs">
+                          <Link href={`/dashboard/instructors/${inst.id}`}>
+                            Profil
+                            <ArrowRight className="size-3" />
+                          </Link>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[540px]">
+          <form onSubmit={(e) => void handleCreate(e)}>
+            <DialogHeader>
+              <DialogTitle>Ajouter un formateur</DialogTitle>
+              <DialogDescription>
+                Définissez son type de contrat et affectez-le à un module, une spécialité ou une filière.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="inst-name">Nom complet *</Label>
+                  <Input
+                    id="inst-name"
+                    placeholder="ex: Dr. Marc Kouassi"
+                    value={form.name}
+                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="inst-email">Email *</Label>
+                  <Input
+                    id="inst-email"
+                    type="email"
+                    placeholder="formateur@centre.edu"
+                    value={form.email}
+                    onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                    required
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="inst-phone">Contact</Label>
+                  <Input
+                    id="inst-phone"
+                    placeholder="+225 07 00 00 00 00"
+                    value={form.phone}
+                    onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Type de contrat *</Label>
+                  <Select
+                    value={form.contractType}
+                    onValueChange={(v) =>
+                      setForm((p) => ({ ...p, contractType: v as "full_time" | "part_time" | "remote" }))
+                    }
+                  >
+                    <SelectTrigger className="w-full min-w-0">
+                      <SelectValue className="truncate" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="full_time">Temps plein</SelectItem>
+                      <SelectItem value="part_time">Temps partiel</SelectItem>
+                      <SelectItem value="remote">À distance (en ligne)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-3 border-t pt-3">
+                <Label>Affectation pédagogique (Module / Spécialité / Filière)</Label>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Select
+                    value={form.assignType}
+                    onValueChange={(v) =>
+                      setForm((p) => ({
+                        ...p,
+                        assignType: v as "module" | "specialty" | "filiere",
+                        assignTargetId: "",
+                      }))
+                    }
+                  >
+                    <SelectTrigger className="w-full min-w-0">
+                      <SelectValue className="truncate" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="module">Module</SelectItem>
+                      <SelectItem value="specialty">Spécialité</SelectItem>
+                      <SelectItem value="filiere">Filière</SelectItem>
+                    </SelectContent>
+                  </Select>
+
+                  <Select
+                    value={form.assignTargetId}
+                    onValueChange={(v) => setForm((p) => ({ ...p, assignTargetId: v }))}
+                  >
+                    <SelectTrigger className="w-full min-w-0">
+                      <SelectValue
+                        placeholder={
+                          form.assignType === "module"
+                            ? "Choisir un module"
+                            : form.assignType === "specialty"
+                              ? "Choisir une spécialité"
+                              : "Choisir une filière"
+                        }
+                        className="truncate"
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {form.assignType === "module"
+                        ? modules.map((m) => (
+                            <SelectItem key={m.id} value={m.id}>
+                              {m.code} — {m.title}
+                            </SelectItem>
+                          ))
+                        : form.assignType === "specialty"
+                          ? specialties.map((s) => (
+                              <SelectItem key={s.id} value={s.id}>
+                                {s.code} — {s.name}
+                              </SelectItem>
+                            ))
+                          : filieres.map((f) => (
+                              <SelectItem key={f.id} value={f.id}>
+                                {f.code} — {f.name}
+                              </SelectItem>
+                            ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Select
+                  value={form.assignCohortId}
+                  onValueChange={(v) => setForm((p) => ({ ...p, assignCohortId: v }))}
+                >
+                  <SelectTrigger className="w-full min-w-0">
+                    <SelectValue placeholder="Cohorte spécifique (optionnel)" className="truncate" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {cohorts.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.code} — {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                Annuler
+              </Button>
+              <Button type="submit">Ajouter</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import {
   type AllocateClassroomPayload,
@@ -43,6 +44,7 @@ import { CreateClassroomDialog } from "./create-classroom-dialog";
 import type { CampusItem, ClassroomItem } from "./data";
 
 export function CampusesList() {
+  const { t } = useTranslation();
   const [campuses, setCampuses] = React.useState<CampusItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
@@ -169,10 +171,8 @@ export function CampusesList() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-2xl tracking-tight">Campuses & Classrooms</h1>
-          <p className="text-muted-foreground text-sm">
-            Manage physical tech campuses, virtual cloud learning spaces, computer labs, and seating capacities.
-          </p>
+          <h1 className="font-bold text-2xl tracking-tight">{t("campuses.title")}</h1>
+          <p className="text-muted-foreground text-sm">{t("campuses.subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -183,7 +183,7 @@ export function CampusesList() {
             className="h-9 gap-2"
           >
             <RefreshCw className={`size-4 ${isRefreshing ? "animate-spin" : ""}`} />
-            Refresh
+            {t("campuses.refresh")}
           </Button>
           <CreateCampusDialog onAddCampus={handleAddCampus} />
         </div>
@@ -194,23 +194,23 @@ export function CampusesList() {
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-              Total Campus Sites
+              {t("campuses.kpiSites")}
             </span>
             <Building2 className="size-4 text-primary" />
           </div>
           <div className="mt-2 font-bold text-2xl tracking-tight">{campuses.length}</div>
-          <div className="mt-1 text-muted-foreground text-xs">Physical & Virtual Hybrid</div>
+          <div className="mt-1 text-muted-foreground text-xs">{t("campuses.kpiSitesDesc")}</div>
         </Card>
 
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-              Classrooms & Labs
+              {t("campuses.kpiRooms")}
             </span>
             <DoorOpen className="size-4 text-sky-500" />
           </div>
           <div className="mt-2 font-bold text-2xl tracking-tight">{totalClassrooms}</div>
-          <div className="mt-1 text-muted-foreground text-xs">Amphitheatres, Labs, Studios</div>
+          <div className="mt-1 text-muted-foreground text-xs">{t("campuses.kpiRoomsDesc")}</div>
         </Card>
 
         <Card className="p-4">

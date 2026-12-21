@@ -2,282 +2,462 @@
 
 import * as React from "react";
 
-import {
-  Building,
-  CheckCircle2,
-  HeartHandshake,
-  Loader2,
-  MoreHorizontal,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-} from "lucide-react";
+import { HeartHandshake, Link2, Loader2, Plus, RefreshCw, Search, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+import type { StudentItem } from "../../students/_components/data";
+import { fetchStudents } from "../../students/_components/students.api";
 import type { ParentItem } from "./data";
-import { LinkStudentDialog } from "./link-student-dialog";
-import { fetchParents } from "./parents.api";
+import {
+  deleteParentApi,
+  fetchParents,
+  linkStudentsToParentApi,
+  registerParentApi,
+  unlinkStudentFromParentApi,
+} from "./parents.api";
 
 export function ParentsList() {
   const [parents, setParents] = React.useState<ParentItem[]>([]);
+  const [students, setStudents] = React.useState<StudentItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
-  const [searchQuery, setSearchQuery] = React.useState("");
+  const [isRefreshing, setIsRefreshing] = React.useState(false);
+
+  const [search, setSearch] = React.useState("");
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const [createStudentQuery, setCreateStudentQuery] = React.useState("");
+  const [selectedStudentIdsForCreate, setSelectedStudentIdsForCreate] = React.useState<string[]>([]);
+  const [form, setForm] = React.useState({
+    name: "",
+    email: "",
+    phone: "",
+    relationshipType: "Parent / Legal Guardian" as ParentItem["relationshipType"],
+  });
+
+  const [linkParent, setLinkParent] = React.useState<ParentItem | null>(null);
+  const [studentQuery, setStudentQuery] = React.useState("");
+  const [selectedStudentId, setSelectedStudentId] = React.useState("");
 
   const loadData = React.useCallback(async () => {
     try {
-      setIsLoading(true);
-      const data = await fetchParents();
-      setParents(data || []);
-    } catch (err: any) {
-      toast.error("Error loading parents directory", {
-        description: err.message || "Failed to reach NestJS API gateway.",
+      const [pars, stus] = await Promise.all([fetchParents(), fetchStudents().catch(() => [])]);
+      setParents(Array.isArray(pars) ? pars : []);
+      setStudents(Array.isArray(stus) ? stus : []);
+    } catch (err) {
+      toast.error("Impossible de charger les tuteurs / parents", {
+        description: err instanceof Error ? err.message : String(err),
       });
-      setParents([]);
     } finally {
       setIsLoading(false);
+      setIsRefreshing(false);
     }
   }, []);
 
   React.useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
-  const handleAddParent = (newParent: ParentItem) => {
-    setParents((prev) => [newParent, ...prev]);
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    await loadData();
+  };
+
+  const toggleCreateStudent = (id: string) => {
+    setSelectedStudentIdsForCreate((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.email.trim()) return;
+    try {
+      let created = await registerParentApi({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim() || undefined,
+        relationshipType: form.relationshipType,
+      });
+      if (selectedStudentIdsForCreate.length > 0) {
+        created = await linkStudentsToParentApi(created.id, selectedStudentIdsForCreate);
+      }
+      setParents((prev) => [created, ...prev]);
+      setCreateOpen(false);
+      setForm({ name: "", email: "", phone: "", relationshipType: "Parent / Legal Guardian" });
+      setSelectedStudentIdsForCreate([]);
+      setCreateStudentQuery("");
+      toast.success("Tuteur / Parent ajouté");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleLinkStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!linkParent || !selectedStudentId) return;
+    try {
+      const updated = await linkStudentsToParentApi(linkParent.id, [selectedStudentId]);
+      setParents((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      setLinkParent(null);
+      setSelectedStudentId("");
+      setStudentQuery("");
+      toast.success("Apprenant associé");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleUnlink = async (parentId: string, studentId: string) => {
+    try {
+      const updated = await unlinkStudentFromParentApi(parentId, studentId);
+      setParents((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      toast.success("Apprenant dissocié");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteParentApi(id);
+      setParents((prev) => prev.filter((p) => p.id !== id));
+      toast.success("Tuteur / Parent supprimé");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const filteredParents = parents.filter((p) => {
-    const q = searchQuery.toLowerCase();
-    return (
-      p.name.toLowerCase().includes(q) ||
-      p.email.toLowerCase().includes(q) ||
-      p.code.toLowerCase().includes(q) ||
-      (p.linkedStudents &&
-        p.linkedStudents.some((s) => s.name.toLowerCase().includes(q) || s.matricule.toLowerCase().includes(q)))
-    );
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return `${p.name} ${p.email}`.toLowerCase().includes(q);
   });
 
-  const totalLinked = parents.length;
-  const corporateMentors = parents.filter((p) => p.relationshipType.includes("Apprenticeship")).length;
+  const matchingCreateStudents = students.filter((s) =>
+    `${s.name} ${s.matricule || ""}`.toLowerCase().includes(createStudentQuery.trim().toLowerCase()),
+  );
+  const matchingStudents = students.filter((s) =>
+    `${s.name} ${s.matricule || ""}`.toLowerCase().includes(studentQuery.trim().toLowerCase()),
+  );
+
+  const totalLinked = parents.reduce((acc, p) => acc + (p.linkedStudents?.length || 0), 0);
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-2xl tracking-tight">Parent & Enterprise Mentor Portal</h1>
+          <h1 className="font-bold text-2xl tracking-tight">Tuteurs / Parents</h1>
           <p className="text-muted-foreground text-sm">
-            Live database management for parents, legal guardians, and corporate apprenticeship supervisors.
+            Ajoutez des tuteurs et associez-les directement aux apprenants du centre.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-2" onClick={loadData} disabled={isLoading}>
-            <RefreshCw className={`size-4 ${isLoading ? "animate-spin" : ""}`} />
-            Refresh
+          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing} className="gap-1.5">
+            <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+            Actualiser
           </Button>
-          <LinkStudentDialog onAddParent={handleAddParent} />
+          <Button size="sm" onClick={() => setCreateOpen(true)} className="gap-1.5">
+            <Plus className="size-4" />
+            Ajouter un tuteur / parent
+          </Button>
         </div>
       </div>
 
-      {isLoading ? (
-        <div className="flex h-64 flex-col items-center justify-center gap-2">
-          <Loader2 className="size-8 animate-spin text-primary" />
-          <p className="text-muted-foreground text-sm">Connecting to live NestJS parent portal database...</p>
-        </div>
-      ) : (
-        <>
-          {/* KPI Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-                  Linked Accounts
-                </span>
-                <HeartHandshake className="size-4 text-primary" />
-              </div>
-              <div className="mt-2 font-bold text-2xl tracking-tight">{totalLinked}</div>
-              <div className="mt-1 text-muted-foreground text-xs">Guardians & corporate mentors</div>
-            </Card>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              Tuteurs / parents enregistrés
+            </CardTitle>
+            <HeartHandshake className="size-4 text-primary" />
+          </CardHeader>
+          <CardContent>
+            <div className="font-bold text-2xl">{parents.length}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
+              Apprenants associés
+            </CardTitle>
+            <Users className="size-4 text-emerald-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="font-bold text-2xl">{totalLinked}</div>
+          </CardContent>
+        </Card>
+      </div>
 
-            <Card className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-                  Apprenticeship Mentors
-                </span>
-                <Building className="size-4 text-sky-500" />
-              </div>
-              <div className="mt-2 font-bold text-2xl tracking-tight">{corporateMentors}</div>
-              <div className="mt-1 font-medium text-sky-600 text-xs">Enterprise workplace supervisors</div>
-            </Card>
+      <div className="relative max-w-sm">
+        <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+        <Input
+          placeholder="Rechercher un tuteur / parent ou email..."
+          className="h-9 pl-8 text-xs"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
 
-            <Card className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-                  Telemetry Synchronized
-                </span>
-                <CheckCircle2 className="size-4 text-emerald-500" />
-              </div>
-              <div className="mt-2 font-bold text-2xl tracking-tight">100%</div>
-              <div className="mt-1 font-medium text-emerald-600 text-xs">Real-time grades & attendance link</div>
-            </Card>
+      <Card>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="flex h-48 items-center justify-center gap-2 text-muted-foreground text-sm">
+              <Loader2 className="size-4 animate-spin" />
+              Chargement des tuteurs...
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tuteur / Parent</TableHead>
+                  <TableHead>Relation</TableHead>
+                  <TableHead>Apprenants associés</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredParents.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="py-10 text-center text-muted-foreground text-xs">
+                      Aucun tuteur / parent enregistré.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredParents.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell>
+                        <div className="font-semibold text-sm">{p.name}</div>
+                        <div className="text-muted-foreground text-xs">
+                          {p.email}
+                          {p.phone ? ` | ${p.phone}` : ""}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs">{p.relationshipType}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(p.linkedStudents || []).length === 0 ? (
+                            <span className="text-muted-foreground text-xs">Aucun</span>
+                          ) : (
+                            p.linkedStudents.map((ls) => (
+                              <Badge key={ls.studentId} variant="secondary" className="gap-1 text-[11px]">
+                                {ls.name}
+                                <button
+                                  type="button"
+                                  onClick={() => void handleUnlink(p.id, ls.studentId)}
+                                  className="ml-1 hover:text-destructive"
+                                >
+                                  ×
+                                </button>
+                              </Badge>
+                            ))
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1 text-xs"
+                            onClick={() => setLinkParent(p)}
+                          >
+                            <Link2 className="size-3" />
+                            Associer
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="size-7 text-destructive"
+                            onClick={() => void handleDelete(p.id)}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
-            <Card className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-muted-foreground text-xs uppercase tracking-wider">
-                  Access Security
-                </span>
-                <ShieldCheck className="size-4 text-purple-500" />
-              </div>
-              <div className="mt-2 font-bold text-2xl tracking-tight">2FA Enforced</div>
-              <div className="mt-1 text-muted-foreground text-xs">Protected student records access</div>
-            </Card>
-          </div>
-
-          {/* Main Table Card */}
-          <Card>
-            <CardHeader className="p-4 pb-3 sm:p-6">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <CardTitle className="text-lg">Guardian & Mentor Directory</CardTitle>
-                <div className="relative min-w-[260px]">
-                  <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+      {/* Add Tuteur / Parent Modal with direct learner linking */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[540px]">
+          <form onSubmit={(e) => void handleCreate(e)}>
+            <DialogHeader>
+              <DialogTitle>Ajouter un tuteur / parent</DialogTitle>
+              <DialogDescription>
+                Renseignez ses coordonnées et associez-le directement à un ou plusieurs apprenants.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="par-name">Nom complet *</Label>
                   <Input
-                    placeholder="Search contact, learner, email..."
-                    className="h-9 pl-8 text-xs"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    id="par-name"
+                    placeholder="ex: Awa Koné"
+                    value={form.name}
+                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="par-email">Email *</Label>
+                  <Input
+                    id="par-email"
+                    type="email"
+                    placeholder="tuteur@exemple.com"
+                    value={form.email}
+                    onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                    required
                   />
                 </div>
               </div>
-            </CardHeader>
-
-            <CardContent className="p-0">
-              <div className="rounded-md border-t">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-[240px]">Guardian / Mentor</TableHead>
-                      <TableHead>Relationship Type</TableHead>
-                      <TableHead>Linked Learners</TableHead>
-                      <TableHead>Academic Telemetry</TableHead>
-                      <TableHead className="w-[120px]">Last Login</TableHead>
-                      <TableHead className="w-[80px] text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredParents.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
-                          No linked contacts found in database.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      filteredParents.map((par) => (
-                        <TableRow key={par.id}>
-                          <TableCell>
-                            <div className="flex items-center gap-3">
-                              <Avatar className="size-8">
-                                {par.avatar && <AvatarImage src={par.avatar} alt={par.name} />}
-                                <AvatarFallback className="font-bold text-xs">
-                                  {par.name.slice(0, 2).toUpperCase()}
-                                </AvatarFallback>
-                              </Avatar>
-                              <div className="grid gap-0.5 text-xs">
-                                <span className="font-semibold text-foreground">{par.name}</span>
-                                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                                  <span>{par.email}</span>
-                                </div>
-                              </div>
-                            </div>
-                          </TableCell>
-
-                          <TableCell>
-                            <Badge variant="outline" className="text-xs">
-                              {par.relationshipType}
-                            </Badge>
-                          </TableCell>
-
-                          <TableCell>
-                            <div className="space-y-1">
-                              {par.linkedStudents && par.linkedStudents.length > 0 ? (
-                                par.linkedStudents.map((s) => (
-                                  <div key={s.studentId} className="flex items-center gap-1.5 text-xs">
-                                    <span className="font-medium text-foreground">{s.name}</span>
-                                    <Badge variant="secondary" className="font-mono text-[10px]">
-                                      {s.matricule}
-                                    </Badge>
-                                  </div>
-                                ))
-                              ) : (
-                                <span className="text-muted-foreground text-xs italic">No learners linked</span>
-                              )}
-                            </div>
-                          </TableCell>
-
-                          <TableCell>
-                            <div className="space-y-1 text-xs">
-                              {par.linkedStudents && par.linkedStudents.length > 0 ? (
-                                par.linkedStudents.map((s) => (
-                                  <div key={s.studentId} className="flex items-center gap-2">
-                                    <span className="font-semibold text-emerald-600">{s.gradeAverage} / 20</span>
-                                    <span>•</span>
-                                    <span className="text-muted-foreground">{s.attendanceRate}% attendance</span>
-                                  </div>
-                                ))
-                              ) : (
-                                <span className="text-muted-foreground text-xs">—</span>
-                              )}
-                            </div>
-                          </TableCell>
-
-                          <TableCell>
-                            <span className="text-muted-foreground text-xs">{par.lastAccess}</span>
-                          </TableCell>
-
-                          <TableCell className="text-right">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="size-8">
-                                  <MoreHorizontal className="size-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    toast.info("Access Link Resent", {
-                                      description: `Magic access link resent to ${par.email}.`,
-                                    });
-                                  }}
-                                >
-                                  Resend Access Link
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="par-phone">Téléphone</Label>
+                  <Input
+                    id="par-phone"
+                    placeholder="+225 07 00 00 00 00"
+                    value={form.phone}
+                    onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Type de relation</Label>
+                  <Select
+                    value={form.relationshipType}
+                    onValueChange={(v) =>
+                      setForm((p) => ({ ...p, relationshipType: v as ParentItem["relationshipType"] }))
+                    }
+                  >
+                    <SelectTrigger className="w-full min-w-0">
+                      <SelectValue className="truncate" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Parent / Legal Guardian">Tuteur / Parent légal</SelectItem>
+                      <SelectItem value="Corporate Mentor">Tuteur entreprise</SelectItem>
+                      <SelectItem value="Sponsor">Financeur / Sponsor</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-            </CardContent>
-          </Card>
-        </>
-      )}
+
+              <div className="space-y-2 border-t pt-3">
+                <Label>Apprenant(s) associé(s)</Label>
+                <Input
+                  placeholder="Rechercher un apprenant par nom ou matricule..."
+                  value={createStudentQuery}
+                  onChange={(e) => setCreateStudentQuery(e.target.value)}
+                  className="h-9 text-xs"
+                />
+                {selectedStudentIdsForCreate.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedStudentIdsForCreate.map((sid) => {
+                      const st = students.find((s) => s.id === sid);
+                      return (
+                        <Badge key={sid} variant="default" className="gap-1 text-[11px]">
+                          {st?.name || sid}
+                          <button type="button" onClick={() => toggleCreateStudent(sid)}>
+                            ×
+                          </button>
+                        </Badge>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border p-2">
+                  {matchingCreateStudents.length === 0 ? (
+                    <div className="py-2 text-center text-muted-foreground text-xs">Aucun apprenant trouvé.</div>
+                  ) : (
+                    matchingCreateStudents.map((s) => {
+                      const checked = selectedStudentIdsForCreate.includes(s.id);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => toggleCreateStudent(s.id)}
+                          className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs ${
+                            checked ? "bg-primary/10 font-medium text-primary" : "hover:bg-muted/50"
+                          }`}
+                        >
+                          <span>{s.name}</span>
+                          <span className="text-muted-foreground">{s.matricule}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                Annuler
+              </Button>
+              <Button type="submit">Enregistrer</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Additional Link Student Modal */}
+      <Dialog open={Boolean(linkParent)} onOpenChange={(open) => !open && setLinkParent(null)}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[480px]">
+          <form onSubmit={(e) => void handleLinkStudent(e)}>
+            <DialogHeader>
+              <DialogTitle>Associer un apprenant</DialogTitle>
+              <DialogDescription>
+                Recherchez l&apos;apprenant à rattacher à <strong>{linkParent?.name}</strong>.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 py-4">
+              <Input
+                placeholder="Rechercher par nom ou matricule..."
+                value={studentQuery}
+                onChange={(e) => setStudentQuery(e.target.value)}
+                className="h-9 text-xs"
+              />
+              <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
+                <SelectTrigger className="w-full min-w-0">
+                  <SelectValue placeholder="Sélectionner un apprenant" className="truncate" />
+                </SelectTrigger>
+                <SelectContent>
+                  {matchingStudents.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.name} ({s.matricule})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setLinkParent(null)}>
+                Annuler
+              </Button>
+              <Button type="submit" disabled={!selectedStudentId}>
+                Associer
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

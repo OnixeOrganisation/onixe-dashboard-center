@@ -1,7 +1,4 @@
-import { BookOpenCheck, Megaphone, Plus } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
-
+import { AcademyHeader } from "./_components/academy-header";
 import { AssignmentStatus } from "./_components/assignment-status";
 import { ClassSchedule } from "./_components/class-schedule";
 import { KpiCards } from "./_components/kpi-cards";
@@ -11,29 +8,7 @@ import { UpcomingEvents } from "./_components/upcoming-events";
 export default function Page() {
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-3xl tracking-tight">Academy Management</h1>
-          <p className="text-muted-foreground text-sm">
-            Welcome back. Here is the operational and pedagogical overview of your training center today.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 lg:w-fit">
-          <Button size="sm">
-            <Megaphone />
-            New Announcement
-          </Button>
-          <Button size="sm" variant="outline">
-            <BookOpenCheck />
-            Curriculum & Programs
-          </Button>
-          <Button size="sm" variant="outline">
-            <Plus />
-            New Training Session
-          </Button>
-        </div>
-      </div>
+      <AcademyHeader />
 
       <KpiCards />
 

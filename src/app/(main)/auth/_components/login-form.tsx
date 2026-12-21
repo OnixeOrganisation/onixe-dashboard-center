@@ -4,7 +4,7 @@ import * as React from "react";
 
 import { useRouter } from "next/navigation";
 
-import { ArrowLeft, CheckCircle2, KeyRound, Loader2, Mail, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CheckCircle2, KeyRound, Loader2, Mail, RefreshCw, ShieldCheck, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -13,22 +13,32 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { useTranslation } from "@/lib/i18n/i18n-context";
+import {
+  AUTH_TOKEN_KEY,
+  AUTH_USER_KEY,
+  CENTER_NAME_CUSTOM_LEGACY_KEY,
+  CENTER_NAME_LEGACY_KEY,
+  setStoredCenterName,
+  TENANT_ID_KEY,
+} from "@/lib/storage/session-storage";
 
 import { type SendLoginOtpData, sendLoginOtpApi, verifyLoginOtpApi } from "./auth.api";
 
 export function LoginForm() {
   const router = useRouter();
+  const { locale, t } = useTranslation();
 
   const [step, setStep] = React.useState<"email" | "otp">("email");
   const [email, setEmail] = React.useState("");
   const [remember, setRemember] = React.useState(true);
   const [otpCode, setOtpCode] = React.useState("");
+  const [devCode, setDevCode] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(false);
   const [isResending, setIsResending] = React.useState(false);
   const [cooldown, setCooldown] = React.useState(0);
   const [userProfile, setUserProfile] = React.useState<SendLoginOtpData["user"] | null>(null);
 
-  // Restore remembered email on mount
   React.useEffect(() => {
     try {
       const savedEmail = localStorage.getItem("onixe_remembered_email");
@@ -40,7 +50,6 @@ export function LoginForm() {
     }
   }, []);
 
-  // Cooldown timer countdown
   React.useEffect(() => {
     if (cooldown <= 0) return;
     const timer = setInterval(() => {
@@ -54,8 +63,8 @@ export function LoginForm() {
 
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail?.includes("@")) {
-      toast.error("Adresse e-mail invalide", {
-        description: "Veuillez saisir une adresse e-mail institutionnelle valide.",
+      toast.error(t("shell.auth.invalidEmailTitle"), {
+        description: t("shell.auth.invalidEmailDesc"),
       });
       return;
     }
@@ -64,7 +73,7 @@ export function LoginForm() {
     try {
       const res = await sendLoginOtpApi({
         email: trimmedEmail,
-        lang: "fr",
+        lang: locale,
       });
 
       if (remember) {
@@ -75,15 +84,16 @@ export function LoginForm() {
 
       setUserProfile(res.user ?? null);
       setCooldown(res.cooldownSeconds ?? 60);
+      setDevCode(res.devCode ?? null);
       setStep("otp");
       setOtpCode("");
 
-      toast.success("Code de sécurité envoyé", {
-        description: `Un code de vérification à 6 chiffres a été envoyé à ${trimmedEmail}.`,
+      toast.success(t("shell.auth.otpSentTitle"), {
+        description: trimmedEmail,
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      toast.error("Échec de l'envoi du code", {
+      toast.error(t("shell.auth.otpSendError"), {
         description: message,
       });
     } finally {
@@ -98,15 +108,16 @@ export function LoginForm() {
     try {
       const res = await sendLoginOtpApi({
         email: email.trim().toLowerCase(),
-        lang: "fr",
+        lang: locale,
       });
       setCooldown(res.cooldownSeconds ?? 60);
-      toast.success("Nouveau code envoyé", {
-        description: `Un nouveau code à 6 chiffres a été envoyé à ${email}.`,
+      setDevCode(res.devCode ?? null);
+      toast.success(t("shell.auth.newCodeSent"), {
+        description: email,
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      toast.error("Impossible de renvoyer le code", {
+      toast.error(t("shell.auth.resendError"), {
         description: message,
       });
     } finally {
@@ -117,8 +128,8 @@ export function LoginForm() {
   const handleVerifyOtp = async (codeToVerify?: string) => {
     const finalCode = (codeToVerify ?? otpCode).trim();
     if (finalCode.length !== 6) {
-      toast.error("Code incomplet", {
-        description: "Veuillez saisir les 6 chiffres reçus par e-mail.",
+      toast.error(t("shell.auth.incompleteCode"), {
+        description: t("shell.auth.incompleteCodeDesc"),
       });
       return;
     }
@@ -128,26 +139,30 @@ export function LoginForm() {
       const res = await verifyLoginOtpApi({
         email: email.trim().toLowerCase(),
         code: finalCode,
-        lang: "fr",
+        lang: locale,
       });
 
       try {
-        localStorage.setItem("onixe_auth_token", res.token);
-        localStorage.setItem("onixe_auth_user", JSON.stringify(res.user));
-        localStorage.setItem("onixe_tenant_id", res.user.tenantId);
-        localStorage.removeItem("onixe_active_campus_id");
+        localStorage.setItem(AUTH_TOKEN_KEY, res.token);
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.user));
+        localStorage.setItem(TENANT_ID_KEY, res.user.tenantId);
+        localStorage.removeItem(CENTER_NAME_LEGACY_KEY);
+        localStorage.removeItem(CENTER_NAME_CUSTOM_LEGACY_KEY);
+        if (res.user.institutionName) {
+          setStoredCenterName(res.user.institutionName, res.user.tenantId);
+        }
       } catch {
         // Continue even if storage fails
       }
 
-      toast.success("Authentification réussie", {
-        description: `Bienvenue ${res.user.name}. Accès à l'espace centre...`,
+      toast.success(t("shell.auth.identityVerified"), {
+        description: res.user.name,
       });
 
       router.push("/dashboard/academy");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      toast.error("Code invalide ou expiré", {
+      toast.error(t("shell.auth.invalidCode"), {
         description: message,
       });
       setOtpCode("");
@@ -159,7 +174,6 @@ export function LoginForm() {
   if (step === "otp") {
     return (
       <div className="flex flex-col gap-4">
-        {/* Badge utilisateur identifié */}
         {userProfile && (
           <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
             <Avatar className="size-10 rounded-md">
@@ -170,11 +184,11 @@ export function LoginForm() {
             </Avatar>
             <div className="flex flex-col text-left">
               <span className="font-semibold text-foreground text-sm">{userProfile.name}</span>
-              <span className="text-muted-foreground text-xs">{userProfile.role || "Centre & Académie"}</span>
+              <span className="text-muted-foreground text-xs">{userProfile.role || t("shell.auth.defaultRole")}</span>
             </div>
-            <div className="ml-auto flex items-center gap-1 font-medium text-[11px] text-emerald-600 dark:text-emerald-400">
-              <ShieldCheck className="size-3.5" />
-              <span>Vérifié</span>
+            <div className="ml-auto flex items-center gap-1 font-medium text-[11px] text-muted-foreground">
+              <UserCheck className="size-3.5" />
+              <span>{t("shell.auth.accountFound")}</span>
             </div>
           </div>
         )}
@@ -183,14 +197,31 @@ export function LoginForm() {
           <div className="space-y-1">
             <div className="flex items-center justify-center gap-2 font-semibold text-foreground text-sm">
               <KeyRound className="size-4 text-primary" />
-              <span>Saisir le code de sécurité</span>
+              <span>{t("shell.auth.enterCodeTitle")}</span>
             </div>
             <p className="text-muted-foreground text-xs">
-              Consultez votre boîte de réception <strong className="text-foreground">{email}</strong>
+              {t("shell.auth.checkInbox")} <strong className="text-foreground">{email}</strong>
             </p>
           </div>
 
-          {/* Champ OTP à 6 chiffres */}
+          {devCode && process.env.NODE_ENV !== "production" && (
+            <div className="flex items-center justify-between rounded-md border border-dashed border-primary/40 bg-primary/5 px-3 py-2 text-xs">
+              <span className="text-muted-foreground">
+                {t("shell.auth.devModeCode")} <strong className="font-mono text-foreground">{devCode}</strong>
+              </span>
+              <button
+                type="button"
+                className="font-medium text-primary hover:underline"
+                onClick={() => {
+                  setOtpCode(devCode);
+                  void handleVerifyOtp(devCode);
+                }}
+              >
+                {t("shell.auth.fill")}
+              </button>
+            </div>
+          )}
+
           <div className="flex justify-center py-2">
             <InputOTP
               maxLength={6}
@@ -214,7 +245,6 @@ export function LoginForm() {
             </InputOTP>
           </div>
 
-          {/* Bouton de validation */}
           <Button
             type="button"
             className="w-full gap-2"
@@ -222,25 +252,27 @@ export function LoginForm() {
             onClick={() => handleVerifyOtp()}
           >
             {isLoading ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
-            Confirmer et se connecter
+            {t("shell.auth.confirmLogin")}
           </Button>
 
-          {/* Actions & Renvoi */}
           <div className="flex items-center justify-between pt-1 text-xs">
             <button
               type="button"
               onClick={() => {
                 setStep("email");
                 setOtpCode("");
+                setDevCode(null);
               }}
               className="flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
             >
               <ArrowLeft className="size-3" />
-              Changer d&apos;adresse e-mail
+              {t("shell.auth.changeEmail")}
             </button>
 
             {cooldown > 0 ? (
-              <span className="text-[11px] text-muted-foreground">Renvoyer dans {cooldown}s</span>
+              <span className="text-[11px] text-muted-foreground">
+                {t("shell.auth.resendIn")} {cooldown}s
+              </span>
             ) : (
               <button
                 type="button"
@@ -249,7 +281,7 @@ export function LoginForm() {
                 className="flex items-center gap-1 font-medium text-primary hover:underline"
               >
                 <RefreshCw className={`size-3 ${isResending ? "animate-spin" : ""}`} />
-                Renvoyer le code
+                {t("shell.auth.resendCode")}
               </button>
             )}
           </div>
@@ -262,7 +294,7 @@ export function LoginForm() {
     <form noValidate onSubmit={handleSendOtp} className="flex flex-col gap-4">
       <FieldGroup className="gap-4">
         <Field className="gap-1.5">
-          <FieldLabel htmlFor="login-email">Adresse e-mail institutionnelle</FieldLabel>
+          <FieldLabel htmlFor="login-email">{t("shell.auth.emailLabel")}</FieldLabel>
           <div className="relative">
             <Mail className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
             <Input
@@ -288,7 +320,7 @@ export function LoginForm() {
           />
           <FieldContent>
             <FieldLabel htmlFor="login-remember" className="font-normal text-muted-foreground text-xs">
-              Mémoriser mon adresse e-mail sur cet appareil
+              {t("shell.auth.rememberEmail")}
             </FieldLabel>
           </FieldContent>
         </Field>
@@ -296,7 +328,7 @@ export function LoginForm() {
 
       <Button className="w-full gap-2" type="submit" disabled={isLoading}>
         {isLoading ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />}
-        Envoyer le code de sécurité
+        {t("shell.auth.sendCode")}
       </Button>
     </form>
   );

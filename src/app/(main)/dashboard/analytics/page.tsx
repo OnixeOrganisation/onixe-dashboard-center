@@ -1,4 +1,7 @@
+"use client";
+
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import { AnalyticsKpiStrip } from "./_components/analytics-kpi-strip";
 import { AnalyticsToolbar } from "./_components/analytics-toolbar";
@@ -7,27 +10,26 @@ import { TopPages } from "./_components/top-pages";
 import { TopTrafficSources } from "./_components/top-traffic-sources";
 import { TrafficQuality } from "./_components/traffic-quality";
 
-// Import this stylesheet in any page or component that renders country flag classes.
 import "@/styles/flag-icons/flags.css";
 
 export default function Page() {
+  const { t } = useTranslation();
+
   return (
     <div className="flex flex-col gap-4">
       <div className="space-y-1">
-        <h1 className="text-3xl tracking-tight">Hello, Aiy</h1>
-        <p className="text-muted-foreground text-sm">
-          Monitor traffic, engagement, and conversion performance in one view.
-        </p>
+        <h1 className="text-3xl tracking-tight">{t("academy.analytics.title")}</h1>
+        <p className="text-muted-foreground text-sm">{t("academy.analytics.subtitle")}</p>
       </div>
 
       <Tabs defaultValue="overview" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList className="gap-1">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="audience">Audience</TabsTrigger>
-            <TabsTrigger value="acquisition">Acquisition</TabsTrigger>
-            <TabsTrigger value="engagement">Engagement</TabsTrigger>
-            <TabsTrigger value="conversions">Conversions</TabsTrigger>
+            <TabsTrigger value="overview">{t("academy.analytics.tabs.overview")}</TabsTrigger>
+            <TabsTrigger value="audience">{t("academy.analytics.tabs.audience")}</TabsTrigger>
+            <TabsTrigger value="acquisition">{t("academy.analytics.tabs.acquisition")}</TabsTrigger>
+            <TabsTrigger value="engagement">{t("academy.analytics.tabs.engagement")}</TabsTrigger>
+            <TabsTrigger value="conversions">{t("academy.analytics.tabs.conversions")}</TabsTrigger>
           </TabsList>
 
           <AnalyticsToolbar />
@@ -57,25 +59,25 @@ export default function Page() {
 
         <TabsContent value="audience">
           <div className="flex h-64 items-center justify-center rounded-xl border border-border border-dashed text-muted-foreground">
-            Audience view coming soon.
+            {t("academy.analytics.comingSoonAudience")}
           </div>
         </TabsContent>
 
         <TabsContent value="acquisition">
           <div className="flex h-64 items-center justify-center rounded-xl border border-border border-dashed text-muted-foreground">
-            Acquisition view coming soon.
+            {t("academy.analytics.comingSoonAcquisition")}
           </div>
         </TabsContent>
 
         <TabsContent value="engagement">
           <div className="flex h-64 items-center justify-center rounded-xl border border-border border-dashed text-muted-foreground">
-            Engagement view coming soon.
+            {t("academy.analytics.comingSoonEngagement")}
           </div>
         </TabsContent>
 
         <TabsContent value="conversions">
           <div className="flex h-64 items-center justify-center rounded-xl border border-border border-dashed text-muted-foreground">
-            Conversions view coming soon.
+            {t("academy.analytics.comingSoonConversions")}
           </div>
         </TabsContent>
       </Tabs>

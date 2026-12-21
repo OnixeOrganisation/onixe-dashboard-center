@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useTranslation } from "@/lib/i18n/i18n-context";
 
 import { AwardScholarshipDialog } from "./award-scholarship-dialog";
 import { SCHOLARSHIP_TYPES, type ScholarshipItem } from "./data";
@@ -30,6 +31,7 @@ import {
 } from "./scholarships.api";
 
 export function ScholarshipsList() {
+  const { t } = useTranslation();
   const [scholarships, setScholarships] = React.useState<ScholarshipItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
@@ -40,7 +42,7 @@ export function ScholarshipsList() {
   const loadData = React.useCallback(async (showToast = false) => {
     try {
       const data = await fetchScholarships();
-      setScholarships(Array.isArray(data) ? data : []);
+      setScholarships(data);
       if (showToast) {
         toast.success("Bourses synchronisées", {
           description: "Registres des bourses et aides financières chargés depuis le serveur NestJS.",
@@ -130,10 +132,8 @@ export function ScholarshipsList() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-2xl tracking-tight">Scholarships & Financial Aid</h1>
-          <p className="text-muted-foreground text-sm">
-            Manage merit scholarships, social equity grants, and corporate co-funded tuition waivers.
-          </p>
+          <h1 className="font-bold text-2xl tracking-tight">{t("scholarships.title")}</h1>
+          <p className="text-muted-foreground text-sm">{t("scholarships.subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button
