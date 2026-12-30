@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { Bell, CircleUser, CreditCard, EllipsisVertical, LogOut, MessageSquareDot } from "lucide-react";
 
+import { logoutApi } from "@/app/(main)/auth/_components/auth.api";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -36,9 +37,15 @@ export function NavUser({
   const { t } = useTranslation();
   const [isNotificationsOpen, setIsNotificationsOpen] = React.useState(false);
 
-  const handleLogout = () => {
-    clearAuthSession();
-    router.replace("/auth/login");
+  const handleLogout = async () => {
+    try {
+      await logoutApi();
+    } catch {
+      // Clear local cache even if API logout fails
+    } finally {
+      clearAuthSession();
+      router.replace("/auth/login");
+    }
   };
 
   return (

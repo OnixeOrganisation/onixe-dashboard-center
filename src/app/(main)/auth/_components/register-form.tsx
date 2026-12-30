@@ -11,6 +11,13 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import {
+  AUTH_USER_KEY,
+  CENTER_NAME_CUSTOM_LEGACY_KEY,
+  CENTER_NAME_LEGACY_KEY,
+  setStoredCenterName,
+  TENANT_ID_KEY,
+} from "@/lib/storage/session-storage";
 
 import { sendRegisterOtpApi, verifyRegisterOtpApi } from "./auth.api";
 
@@ -20,6 +27,7 @@ export function RegisterForm() {
   const [institutionName, setInstitutionName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [otpCode, setOtpCode] = React.useState("");
+  const [devCode, setDevCode] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(false);
   const [isResending, setIsResending] = React.useState(false);
   const [cooldown, setCooldown] = React.useState(0);
@@ -61,6 +69,7 @@ export function RegisterForm() {
       });
 
       setCooldown(res.cooldownSeconds ?? 60);
+      setDevCode(res.devCode ?? null);
       setStep("otp");
       setOtpCode("");
 
@@ -87,6 +96,7 @@ export function RegisterForm() {
         lang: "fr",
       });
       setCooldown(res.cooldownSeconds ?? 60);
+      setDevCode(res.devCode ?? null);
       toast.success("Nouveau code envoyé", {
         description: `Un nouveau code a été envoyé à ${email}.`,
       });
@@ -117,10 +127,12 @@ export function RegisterForm() {
       });
 
       try {
-        localStorage.setItem("onixe_auth_token", res.token);
-        localStorage.setItem("onixe_auth_user", JSON.stringify(res.user));
-        localStorage.setItem("onixe_tenant_id", res.tenantId);
-        localStorage.setItem("onixe_center_name_v1", institutionName.trim());
+        localStorage.removeItem("onixe_auth_token");
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.user));
+        localStorage.setItem(TENANT_ID_KEY, res.tenantId);
+        localStorage.removeItem(CENTER_NAME_LEGACY_KEY);
+        localStorage.removeItem(CENTER_NAME_CUSTOM_LEGACY_KEY);
+        setStoredCenterName(institutionName.trim(), res.tenantId);
         localStorage.removeItem("onixe_active_campus_id");
         localStorage.removeItem(`onixe_center_onboarded_v1_${res.tenantId}`);
       } catch {
@@ -172,6 +184,24 @@ export function RegisterForm() {
             </FieldLabel>
             <span className="text-[11px] text-muted-foreground">Valable 15 min</span>
           </div>
+
+          {devCode && process.env.NODE_ENV !== "production" && (
+            <div className="flex items-center justify-between rounded-md border border-dashed border-primary/40 bg-primary/5 px-3 py-2 text-xs">
+              <span className="text-muted-foreground">
+                Code mode dev : <strong className="font-mono text-foreground">{devCode}</strong>
+              </span>
+              <button
+                type="button"
+                className="font-medium text-primary hover:underline"
+                onClick={() => {
+                  setOtpCode(devCode);
+                  void handleVerifyOtp(devCode);
+                }}
+              >
+                Remplir
+              </button>
+            </div>
+          )}
 
           <div className="flex justify-center py-2">
             <InputOTP

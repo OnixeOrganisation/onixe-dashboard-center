@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 
-import { clearAuthSession, getActiveTenantId, getAuthToken } from "@/lib/storage/session-storage";
+import { clearAuthSession, getActiveTenantId } from "@/lib/storage/session-storage";
 
 const getBaseUrl = (): string => {
   if (process.env.NEXT_PUBLIC_API_CENTRE_URL) {
@@ -69,14 +69,11 @@ export async function apiClient<T>(
   if (resolvedTenantId && !headers.has("X-Tenant-ID")) {
     headers.set("X-Tenant-ID", resolvedTenantId);
   }
-  const token = getAuthToken();
-  if (token && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
 
   const response = await fetch(url, {
     ...options,
     headers,
+    credentials: "include",
   });
 
   if (response.status === 401 && !isPublicAuthEndpoint) {

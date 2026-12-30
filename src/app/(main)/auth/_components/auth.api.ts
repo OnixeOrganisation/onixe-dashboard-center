@@ -41,7 +41,7 @@ export interface VerifyLoginOtpData {
   statusCode?: number;
   success: boolean;
   message: string;
-  token: string;
+  token?: string;
   user: AuthenticatedUser;
 }
 
@@ -70,9 +70,11 @@ export interface SendRegisterOtpPayload {
 export interface SendRegisterOtpData {
   statusCode?: number;
   success: boolean;
+  emailSent?: boolean;
   message: string;
   email: string;
   cooldownSeconds?: number;
+  devCode?: string;
 }
 
 export interface VerifyRegisterOtpPayload {
@@ -87,7 +89,7 @@ export interface VerifyRegisterOtpData {
   message: string;
   tenantSlug: string;
   tenantId: string;
-  token: string;
+  token?: string;
   user: AuthenticatedUser;
   redirectUrl?: string;
 }
@@ -106,4 +108,22 @@ export async function verifyRegisterOtpApi(payload: VerifyRegisterOtpPayload): P
     body: JSON.stringify(payload),
   });
   return (res as any).data || (res as unknown as VerifyRegisterOtpData);
+}
+
+export interface SessionMeData {
+  user: AuthenticatedUser;
+  tenantId: string;
+}
+
+export async function getCurrentSessionApi(): Promise<SessionMeData> {
+  const res = await apiClient<SessionMeData>("auth/me", {
+    method: "GET",
+  });
+  return res.data;
+}
+
+export async function logoutApi(): Promise<void> {
+  await apiClient<unknown>("auth/logout", {
+    method: "POST",
+  });
 }

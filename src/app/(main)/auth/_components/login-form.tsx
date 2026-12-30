@@ -15,7 +15,6 @@ import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { useTranslation } from "@/lib/i18n/i18n-context";
 import {
-  AUTH_TOKEN_KEY,
   AUTH_USER_KEY,
   CENTER_NAME_CUSTOM_LEGACY_KEY,
   CENTER_NAME_LEGACY_KEY,
@@ -143,7 +142,7 @@ export function LoginForm() {
       });
 
       try {
-        localStorage.setItem(AUTH_TOKEN_KEY, res.token);
+        localStorage.removeItem("onixe_auth_token");
         localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.user));
         localStorage.setItem(TENANT_ID_KEY, res.user.tenantId);
         localStorage.removeItem(CENTER_NAME_LEGACY_KEY);
@@ -159,7 +158,13 @@ export function LoginForm() {
         description: res.user.name,
       });
 
-      router.push("/dashboard/academy");
+      const redirectParam =
+        typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("redirect") : null;
+      const safeTarget =
+        redirectParam?.startsWith("/dashboard") && !redirectParam.startsWith("//")
+          ? redirectParam
+          : "/dashboard/academy";
+      router.push(safeTarget);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       toast.error(t("shell.auth.invalidCode"), {

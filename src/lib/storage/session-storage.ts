@@ -1,8 +1,8 @@
-export const AUTH_TOKEN_KEY = "onixe_auth_token";
 export const AUTH_USER_KEY = "onixe_auth_user";
 export const TENANT_ID_KEY = "onixe_tenant_id";
 export const CENTER_NAME_LEGACY_KEY = "onixe_center_name_v1";
 export const CENTER_NAME_CUSTOM_LEGACY_KEY = "onixe_center_custom_name";
+const LEGACY_AUTH_TOKEN_KEY = "onixe_auth_token";
 
 export interface StoredAuthUser {
   id: string;
@@ -20,15 +20,6 @@ export function getActiveTenantId(): string | null {
   if (typeof window === "undefined") return null;
   try {
     return localStorage.getItem(TENANT_ID_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function getAuthToken(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return localStorage.getItem(AUTH_TOKEN_KEY);
   } catch {
     return null;
   }
@@ -120,7 +111,7 @@ export function setOnboardingState(state: OnboardingState, tenantId?: string | n
 export function clearAuthSession(): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
     localStorage.removeItem(AUTH_USER_KEY);
     localStorage.removeItem(TENANT_ID_KEY);
     localStorage.removeItem(CENTER_NAME_LEGACY_KEY);
